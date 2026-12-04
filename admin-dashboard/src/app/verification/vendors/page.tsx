@@ -215,7 +215,7 @@ export default function VendorVerificationPage() {
                 <div style={{ marginBottom: 32 }}><h1 className="page-title">Vendor Verification</h1><p className="page-description">Loading vendor data...</p></div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '80px 0' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-                        <div style={{ width: 64, height: 64, borderRadius: 16, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 32px rgba(244, 81, 30, 0.3)' }}>
+                        <div style={{ width: 64, height: 64, borderRadius: 16, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 32px rgba(24,116,39, 0.3)' }}>
                             <Loader2 className="animate-spin" style={{ width: 32, height: 32, color: 'white' }} />
                         </div>
                         <p style={{ fontSize: 14, color: 'var(--foreground-secondary)' }}>Loading vendors...</p>
@@ -231,7 +231,7 @@ export default function VendorVerificationPage() {
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 40 }}>
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <ShieldCheck size={20} style={{ color: 'white' }} />
                         </div>
                         <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--foreground)', margin: 0 }}>Vendor Verification</h1>
@@ -247,7 +247,7 @@ export default function VendorVerificationPage() {
             <div style={{ display: 'flex', flexWrap: 'wrap', margin: '0 -12px 40px -12px' }}>
                 {[
                     { label: 'Pending Review', value: (vendors || []).length, icon: Clock, gradient: 'linear-gradient(135deg, #F59E0B, #D97706)', shadow: 'rgba(245, 158, 11, 0.2)' },
-                    { label: 'Total Documents', value: (vendors || []).length * 5, icon: FileText, gradient: 'linear-gradient(135deg, #F4511E, #D84315)', shadow: 'rgba(244, 81, 30, 0.2)' },
+                    { label: 'Total Documents', value: (vendors || []).length * 5, icon: FileText, gradient: 'var(--primary)', shadow: 'rgba(24,116,39, 0.2)' },
                     { label: 'Issues Found', value: (vendors || []).reduce((sum, v) => sum + getDocStats(v).rejected, 0), icon: AlertTriangle, gradient: 'linear-gradient(135deg, #EF4444, #DC2626)', shadow: 'rgba(239, 68, 68, 0.2)' },
                 ].map((stat, index) => (
                     <div key={stat.label} style={{ flex: '1 1 200px', padding: '0 12px', marginBottom: 16 }}>
@@ -276,7 +276,7 @@ export default function VendorVerificationPage() {
                         <input type="text" placeholder="Search by shop name, owner, or phone..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="input" />
                     </div>
                     <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <div style={{ width: 28, height: 28, borderRadius: 8, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: 28, height: 28, borderRadius: 8, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Store size={14} style={{ color: 'white' }} />
                         </div>
                         <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Pending</span>
@@ -295,7 +295,7 @@ export default function VendorVerificationPage() {
                                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: index * 0.05 }}
                                     className="glass-card" style={{ padding: 24, height: '100%', display: 'flex', flexDirection: 'column' }}>
                                     <div style={{ display: 'flex', gap: 16 }}>
-                                        <div style={{ width: 56, height: 56, borderRadius: 16, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                        <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                                             <Store size={24} style={{ color: 'white' }} />
                                         </div>
                                         <div style={{ flex: 1, minWidth: 0 }}>
@@ -406,7 +406,7 @@ export default function VendorVerificationPage() {
                             className="modal-content" style={{ width: '100%', maxWidth: 1000 }} onClick={e => e.stopPropagation()}>
                             <div className="modal-header">
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                                    <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                    <div style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                         <Store size={22} style={{ color: 'white' }} />
                                     </div>
                                     <div>
@@ -679,12 +679,12 @@ export default function VendorVerificationPage() {
                                                         <div style={{
                                                             maxWidth: '75%', padding: '10px 14px', borderRadius: 14,
                                                             background: msg.sender === 'admin'
-                                                                ? 'linear-gradient(135deg, rgba(244,81,30,0.12), rgba(244,81,30,0.06))'
+                                                                ? 'linear-gradient(135deg, rgba(24,116,39,0.12), rgba(24,116,39,0.06))'
                                                                 : 'linear-gradient(135deg, rgba(249,115,22,0.12), rgba(249,115,22,0.06))',
-                                                            border: `1px solid ${msg.sender === 'admin' ? 'rgba(244,81,30,0.2)' : 'rgba(249,115,22,0.2)'}`,
+                                                            border: `1px solid ${msg.sender === 'admin' ? 'rgba(24,116,39,0.2)' : 'rgba(249,115,22,0.2)'}`,
                                                         }}>
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: msg.sender === 'admin' ? '#F4511E' : '#F97316' }}>
+                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: msg.sender === 'admin' ? '#187427' : '#F97316' }}>
                                                                     {msg.sender === 'admin' ? '👨‍💼 Admin' : `🏪 ${msg.senderName || 'Vendor'}`}
                                                                 </span>
                                                                 {msg.documentKey && (

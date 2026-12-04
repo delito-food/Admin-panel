@@ -43,7 +43,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = 'primary' }: {
     icon: React.ElementType; color?: 'primary' | 'success' | 'warning' | 'error';
 }) {
     const cm = {
-        primary: { bg: 'rgba(244,81,30,0.12)', text: '#F4511E', grad: 'linear-gradient(135deg, rgba(244,81,30,0.08), rgba(244,81,30,0.02))' },
+        primary: { bg: 'rgba(24,116,39,0.12)', text: '#187427', grad: 'linear-gradient(135deg, rgba(24,116,39,0.08), rgba(24,116,39,0.02))' },
         success: { bg: 'rgba(16,185,129,0.12)', text: '#10B981', grad: 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(16,185,129,0.02))' },
         warning: { bg: 'rgba(245,158,11,0.12)', text: '#F59E0B', grad: 'linear-gradient(135deg, rgba(245,158,11,0.08), rgba(245,158,11,0.02))' },
         error: { bg: 'rgba(239,68,68,0.12)', text: '#EF4444', grad: 'linear-gradient(135deg, rgba(239,68,68,0.08), rgba(239,68,68,0.02))' },
@@ -268,10 +268,10 @@ export default function CODTrackingPage() {
                                     {/* Partner Row */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}
                                         onClick={() => setShowDetailModal(p)}>
-                                        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(244,81,30,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(24,116,39,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
                                             {p.profilePhotoUrl
                                                 ? <img src={p.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                                : <Bike size={16} color="#F4511E" />}
+                                                : <Bike size={16} color="#187427" />}
                                         </div>
                                         <div style={{ flex: 1, minWidth: 0 }}>
                                             <p style={{ fontWeight: 600, fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -333,10 +333,10 @@ export default function CODTrackingPage() {
                                             <td>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
                                                     onClick={() => setShowDetailModal(p)}>
-                                                    <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(244,81,30,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                                    <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(24,116,39,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
                                                         {p.profilePhotoUrl
                                                             ? <img src={p.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                                            : <Bike size={16} color="#F4511E" />}
+                                                            : <Bike size={16} color="#187427" />}
                                                     </div>
                                                     <div>
                                                         <p style={{ fontWeight: 600, fontSize: '0.85rem' }}>
@@ -578,8 +578,8 @@ export default function CODTrackingPage() {
                                         <td style={{ textAlign: 'center' }}>
                                             <span style={{
                                                 padding: '2px 8px', borderRadius: 100, fontSize: '0.68rem', fontWeight: 500,
-                                                background: s.processedBy === 'delivery_app' ? 'rgba(99,102,241,0.08)' : 'rgba(244,81,30,0.08)',
-                                                color: s.processedBy === 'delivery_app' ? '#6366F1' : '#F4511E',
+                                                background: s.processedBy === 'delivery_app' ? 'rgba(99,102,241,0.08)' : 'rgba(24,116,39,0.08)',
+                                                color: s.processedBy === 'delivery_app' ? '#6366F1' : '#187427',
                                             }}>
                                                 {s.processedBy === 'delivery_app' ? '📱 App' : '🖥️ Admin'}
                                             </span>
@@ -646,11 +646,11 @@ export default function CODTrackingPage() {
                         </div>
 
                         {/* Partner info */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, background: 'linear-gradient(135deg, rgba(244,81,30,0.06), rgba(244,81,30,0.02))', border: '1px solid rgba(244,81,30,0.15)', marginBottom: 24 }}>
-                            <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, borderRadius: 14, background: 'linear-gradient(135deg, rgba(24,116,39,0.06), rgba(24,116,39,0.02))', border: '1px solid rgba(24,116,39,0.15)', marginBottom: 24 }}>
+                            <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
                                 {showSettleModal.profilePhotoUrl
                                     ? <img src={showSettleModal.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    : <Bike size={22} color="#F4511E" />}
+                                    : <Bike size={22} color="#187427" />}
                             </div>
                             <div>
                                 <p style={{ fontWeight: 700, fontSize: '0.95rem' }}>{showSettleModal.fullName}</p>
@@ -777,7 +777,7 @@ export default function CODTrackingPage() {
                                                 <span style={{ fontWeight: 600, fontSize: '0.88rem', color: s.status === 'voided' ? '#EF4444' : '#10B981' }}>
                                                     {fmt(s.amount)}
                                                 </span>
-                                                <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: 100, background: s.processedBy === 'delivery_app' ? 'rgba(99,102,241,0.08)' : 'rgba(244,81,30,0.08)', color: s.processedBy === 'delivery_app' ? '#6366F1' : '#F4511E', fontWeight: 500 }}>
+                                                <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: 100, background: s.processedBy === 'delivery_app' ? 'rgba(99,102,241,0.08)' : 'rgba(24,116,39,0.08)', color: s.processedBy === 'delivery_app' ? '#6366F1' : '#187427', fontWeight: 500 }}>
                                                     {s.processedBy === 'delivery_app' ? '📱 Razorpay' : `🖥️ ${s.method}`}
                                                 </span>
                                                 {s.status === 'voided' && <span style={{ fontSize: '0.65rem', color: '#EF4444', fontWeight: 600 }}>VOIDED</span>}

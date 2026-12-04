@@ -143,8 +143,8 @@ export default function CommissionSettingsPage() {
                                 : filteredVendors.map(v => (
                                     <tr key={v.vendorId}>
                                         <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                                                {v.shopImageUrl ? <img src={v.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={16} color="#F4511E" />}
+                                            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                                {v.shopImageUrl ? <img src={v.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={16} color="#187427" />}
                                             </div>
                                             <div><p style={{ fontWeight: 600, fontSize: '0.85rem' }}>{v.shopName}</p><p style={{ fontSize: '0.7rem', color: 'var(--foreground-secondary)' }}>{v.city}</p></div>
                                         </div></td>
@@ -177,7 +177,7 @@ export default function CommissionSettingsPage() {
                                                 </div>
                                             ) : (
                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                                                    <button onClick={() => handleEdit(v)} style={{ width: 30, height: 30, borderRadius: 8, background: 'rgba(244,81,30,0.1)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Edit3 size={14} color="#F4511E" /></button>
+                                                    <button onClick={() => handleEdit(v)} style={{ width: 30, height: 30, borderRadius: 8, background: 'rgba(24,116,39,0.1)', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Edit3 size={14} color="#187427" /></button>
                                                     {v.commissionHistory?.length > 0 && (
                                                         <button onClick={() => setShowHistory(v.vendorId === showHistory ? null : v.vendorId)} style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><History size={14} color="var(--foreground-secondary)" /></button>
                                                     )}

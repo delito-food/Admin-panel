@@ -37,7 +37,7 @@ function StatCard({ title, value, icon: Icon, color = 'primary' }: {
     color?: 'primary' | 'success' | 'warning' | 'error';
 }) {
     const colorMap = {
-        primary: { bg: 'rgba(244, 81, 30, 0.15)', text: '#F4511E' },
+        primary: { bg: 'rgba(24,116,39, 0.15)', text: '#187427' },
         success: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981' },
         warning: { bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B' },
         error: { bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444' },
@@ -251,10 +251,10 @@ export default function PendingRefundsPage() {
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                                 <div style={{
                                                     width: 32, height: 32, borderRadius: 8,
-                                                    background: 'rgba(244,81,30,0.1)',
+                                                    background: 'rgba(24,116,39,0.1)',
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
                                                 }}>
-                                                    <User size={14} color="#F4511E" />
+                                                    <User size={14} color="#187427" />
                                                 </div>
                                                 <div>
                                                     <p style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--foreground)' }}>{refund.customerName}</p>

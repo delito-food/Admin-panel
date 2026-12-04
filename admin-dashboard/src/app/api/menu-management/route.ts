@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { db, collections, cachedCollection, invalidateCache } from '@/lib/firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
+import { withAdmin } from '@/lib/api-guard';
 
 /**
  * GET /api/menu-management
  * Fetch all menu items with vendor info, grouped by verification status
  */
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
     try {
         const { searchParams } = new URL(request.url);
         const statusFilter = searchParams.get('status'); // pending, approved, rejected, all
@@ -57,6 +58,7 @@ export async function GET(request: Request) {
                 isBestSeller: (item.isBestSeller || false) as boolean,
                 discount: (item.discount || 0) as number,
                 preparationTime: (item.preparationTime || 0) as number,
+                tags: (item.tags || []) as string[],
                 verificationStatus: (item.verificationStatus || 'approved') as string,
                 adminNotes: (item.adminNotes || '') as string,
                 rejectionReason: (item.rejectionReason || '') as string,
@@ -103,10 +105,10 @@ export async function GET(request: Request) {
  * PATCH /api/menu-management
  * Admin approves/rejects a menu item, optionally changing price
  */
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
     try {
         const body = await request.json();
-        const { itemId, action, adminApprovedPrice, adminNotes, rejectionReason } = body;
+        const { itemId, action, adminApprovedPrice, adminNotes, rejectionReason, tags } = body;
 
         if (!itemId || !action) {
             return NextResponse.json(
@@ -115,9 +117,9 @@ export async function PATCH(request: Request) {
             );
         }
 
-        if (!['approve', 'reject', 'request_changes'].includes(action)) {
+        if (!['approve', 'reject', 'request_changes', 'update_tags'].includes(action)) {
             return NextResponse.json(
-                { success: false, error: 'Invalid action. Must be approve, reject, or request_changes' },
+                { success: false, error: 'Invalid action. Must be approve, reject, request_changes, or update_tags' },
                 { status: 400 }
             );
         }
@@ -160,6 +162,8 @@ export async function PATCH(request: Request) {
             updates.verificationStatus = 'changes_requested';
             updates.adminNotes = adminNotes || 'Please make changes and resubmit';
             updates.isAvailable = false;
+        } else if (action === 'update_tags') {
+            updates.tags = tags || [];
         }
 
         await itemRef.update(updates);
@@ -188,7 +192,9 @@ export async function PATCH(request: Request) {
                 ? 'Menu item approved successfully'
                 : action === 'reject'
                     ? 'Menu item rejected'
-                    : 'Changes requested from vendor',
+                    : action === 'update_tags'
+                        ? 'Tags updated successfully'
+                        : 'Changes requested from vendor',
         });
     } catch (error) {
         console.error('Menu management update error:', error);
@@ -203,7 +209,7 @@ export async function PATCH(request: Request) {
  * POST /api/menu-management
  * Bulk actions on menu items
  */
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
     try {
         const body = await request.json();
         const { action, itemIds, adminNotes } = body;
@@ -256,3 +262,9 @@ export async function POST(request: Request) {
     }
 }
 
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);
+export const POST = withAdmin(handlePOST);
+export const PATCH = withAdmin(handlePATCH);

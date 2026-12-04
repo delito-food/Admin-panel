@@ -54,7 +54,7 @@ const TYPE_CONFIG: Record<string, { label: string; color: string; bg: string; ic
     payout_reversed:      { label: 'Payout Reversed',  color: '#F97316', bg: 'rgba(249,115,22,0.12)',  icon: AlertTriangle },
 };
 
-function StatCard({ title, value, icon: Icon, color = '#F4511E', subtitle }: {
+function StatCard({ title, value, icon: Icon, color = '#187427', subtitle }: {
     title: string; value: string | number; icon: React.ElementType; color?: string; subtitle?: string;
 }) {
     return (

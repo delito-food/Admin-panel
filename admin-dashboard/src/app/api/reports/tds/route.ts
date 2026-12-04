@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 import { collections, cachedCollection } from '@/lib/firebase-admin';
+import { PLATFORM } from '@/lib/invoice-constants';
+import { reportResponse, platformMeta, formatDay } from '@/lib/report-export';
+import type { XlsxSheetSpec } from '@/lib/xlsx-writer';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { withAdmin } from '@/lib/api-guard';
+import { istFinancialQuarter, istDayBoundsFromString } from '@/lib/fiscal';
 
 /**
  * TDS Report API — supports Section 194O and 194C
@@ -25,19 +30,12 @@ function roundTo2(n: number): number {
     return Math.round(n * 100) / 100;
 }
 
+// Quarter boundaries in IST. Built from local Date parts, these started and
+// ended 5h30m early on a UTC host, so deductions either side of a quarter
+// end were reported in the wrong return.
 function getCurrentFYQuarter(): { from: Date; to: Date; quarter: string } {
-    const now = new Date();
-    const month = now.getMonth();
-    const year = now.getFullYear();
-    if (month >= 3 && month <= 5) {
-        return { from: new Date(year, 3, 1), to: new Date(year, 5, 30, 23, 59, 59), quarter: `Q1 FY${year}-${year + 1}` };
-    } else if (month >= 6 && month <= 8) {
-        return { from: new Date(year, 6, 1), to: new Date(year, 8, 30, 23, 59, 59), quarter: `Q2 FY${year}-${year + 1}` };
-    } else if (month >= 9 && month <= 11) {
-        return { from: new Date(year, 9, 1), to: new Date(year, 11, 31, 23, 59, 59), quarter: `Q3 FY${year}-${year + 1}` };
-    } else {
-        return { from: new Date(year, 0, 1), to: new Date(year, 2, 31, 23, 59, 59), quarter: `Q4 FY${year - 1}-${year}` };
-    }
+    const q = istFinancialQuarter();
+    return { from: q.period.start, to: q.period.end, quarter: q.label };
 }
 
 export interface TDSVendorRow {
@@ -67,7 +65,7 @@ export interface TDSDeliveryRow {
     netAfterTDS: number;
 }
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
     try {
         const { searchParams } = new URL(request.url);
         const section = searchParams.get('section') || '194O';
@@ -76,9 +74,10 @@ export async function GET(request: Request) {
         const defaultDates = getCurrentFYQuarter();
         const fromStr = searchParams.get('from');
         const toStr = searchParams.get('to');
-        const fromDate = fromStr ? new Date(fromStr) : defaultDates.from;
-        const toDate = toStr ? new Date(toStr) : defaultDates.to;
-        toDate.setHours(23, 59, 59, 999);
+        // User-supplied dates are IST calendar days. Parsing them with
+        // new Date() and then setHours() resolved them in the host's zone.
+        const fromDate = (fromStr && istDayBoundsFromString(fromStr)?.start) || defaultDates.from;
+        const toDate = (toStr && istDayBoundsFromString(toStr)?.end) || defaultDates.to;
         const quarter = defaultDates.quarter;
 
         if (section === '194O' || section === 'vendor-1pct') {
@@ -132,7 +131,50 @@ export async function GET(request: Request) {
                 totalNetAfterTDS: roundTo2(rows.reduce((s, r) => s + r.netAfterTDS, 0)),
             };
 
-            if (format === 'csv') return respondCSV(generateVendorTDSCSV(rows, totals, section, quarter, fromDate, toDate), `TDS_${section}`);
+            if (format === 'csv' || format === 'xlsx') {
+                const spec: XlsxSheetSpec = {
+                    sheetName: `TDS ${section}`,
+                    title: `TDS Statement — Section ${section}`,
+                    subtitle: section === '194O'
+                        ? 'TDS on e-commerce participant payments (0.1% of gross sales)'
+                        : 'TDS on commission and brokerage',
+                    meta: platformMeta([
+                        { label: 'Deductor', value: PLATFORM.legalName },
+                        { label: 'Quarter', value: quarter || 'Custom range' },
+                        { label: 'Period', value: `${formatDay(fromDate)} to ${formatDay(toDate)}` },
+                        { label: 'TDS rate', value: `${TDS_RATE}%` },
+                    ]),
+                    columns: [
+                        { header: 'Restaurant', key: 'vendorName', width: 28 },
+                        { header: 'PAN', key: 'pan', width: 14 },
+                        { header: 'GSTIN', key: 'gstin', width: 20 },
+                        { header: 'Orders', key: 'totalOrders', width: 10, type: 'number' },
+                        { header: 'Gross Sales', key: 'totalGrossSales', width: 15, type: 'currency' },
+                        { header: 'Commission', key: 'commission', width: 14, type: 'currency' },
+                        { header: 'GST on Commission', key: 'gstOnCommission', width: 17, type: 'currency' },
+                        { header: 'Net Payable', key: 'netPayable', width: 14, type: 'currency' },
+                        { header: 'TDS Rate', key: 'tdsRate', width: 10, type: 'percent' },
+                        { header: 'TDS Deducted', key: 'tdsAmount', width: 14, type: 'currency' },
+                        { header: 'Net After TDS', key: 'netAfterTDS', width: 15, type: 'currency' },
+                    ],
+                    rows: rows as unknown as Array<Record<string, unknown>>,
+                    totals: {
+                        vendorName: 'TOTAL',
+                        totalOrders: totals.totalOrders,
+                        totalGrossSales: totals.totalGrossSales,
+                        commission: totals.totalCommission,
+                        gstOnCommission: totals.totalGstOnCommission,
+                        netPayable: totals.totalNetPayable,
+                        tdsAmount: totals.totalTDS,
+                        netAfterTDS: totals.totalNetAfterTDS,
+                    },
+                    notes: [
+                        'Rows without a PAN attract a higher deduction rate — collect the PAN before filing.',
+                        'System-generated statement. Verify against the challans actually deposited.',
+                    ],
+                };
+                return reportResponse(spec, `TDS_${section}_${quarter || 'custom'}`, format);
+            }
             if (format === 'pdf') return respondPDF(generateVendorTDSPDF(rows, totals, section, quarter, fromDate, toDate), `TDS_${section}`);
 
             return NextResponse.json({ success: true, data: { section, quarter, from: fromDate.toISOString(), to: toDate.toISOString(), tdsRate: TDS_RATE, vendors: rows, totals } });
@@ -180,7 +222,42 @@ export async function GET(request: Request) {
                 totalNetAfterTDS: roundTo2(rows.reduce((s, r) => s + r.netAfterTDS, 0)),
             };
 
-            if (format === 'csv') return respondCSV(generateDeliveryTDSCSV(rows, totals, quarter, fromDate, toDate), 'TDS_194C');
+            if (format === 'csv' || format === 'xlsx') {
+                const spec: XlsxSheetSpec = {
+                    sheetName: 'TDS 194C',
+                    title: 'TDS Statement — Section 194C',
+                    subtitle: 'TDS on payments to delivery partners (contractors)',
+                    meta: platformMeta([
+                        { label: 'Deductor', value: PLATFORM.legalName },
+                        { label: 'Quarter', value: quarter || 'Custom range' },
+                        { label: 'Period', value: `${formatDay(fromDate)} to ${formatDay(toDate)}` },
+                        { label: 'TDS rate', value: `${TDS_RATE}%` },
+                    ]),
+                    columns: [
+                        { header: 'Delivery Partner', key: 'name', width: 26 },
+                        { header: 'PAN', key: 'pan', width: 14 },
+                        { header: 'Phone', key: 'phone', width: 15 },
+                        { header: 'Deliveries', key: 'totalDeliveries', width: 12, type: 'number' },
+                        { header: 'Total Earnings', key: 'totalEarnings', width: 15, type: 'currency' },
+                        { header: 'TDS Rate', key: 'tdsRate', width: 10, type: 'percent' },
+                        { header: 'TDS Deducted', key: 'tdsAmount', width: 14, type: 'currency' },
+                        { header: 'Net After TDS', key: 'netAfterTDS', width: 15, type: 'currency' },
+                    ],
+                    rows: rows as unknown as Array<Record<string, unknown>>,
+                    totals: {
+                        name: 'TOTAL',
+                        totalDeliveries: totals.totalDeliveries,
+                        totalEarnings: totals.totalEarnings,
+                        tdsAmount: totals.totalTDS,
+                        netAfterTDS: totals.totalNetAfterTDS,
+                    },
+                    notes: [
+                        'Rows without a PAN attract a higher deduction rate — collect the PAN before filing.',
+                        'System-generated statement. Verify against the challans actually deposited.',
+                    ],
+                };
+                return reportResponse(spec, `TDS_194C_${quarter || 'custom'}`, format);
+            }
             if (format === 'pdf') return respondPDF(generateDeliveryTDSPDF(rows, totals, quarter, fromDate, toDate), 'TDS_194C');
 
             return NextResponse.json({ success: true, data: { section: '194C', quarter, from: fromDate.toISOString(), to: toDate.toISOString(), tdsRate: TDS_RATE, deliveryPartners: rows, totals } });
@@ -195,17 +272,6 @@ export async function GET(request: Request) {
 
 // ── Response helpers ──
 
-function respondCSV(csv: string, name: string) {
-    // UTF-8 BOM for Excel compatibility
-    const bom = '\uFEFF';
-    return new Response(bom + csv, {
-        headers: {
-            'Content-Type': 'text/csv; charset=utf-8',
-            'Content-Disposition': `attachment; filename="${name}_${new Date().toISOString().slice(0, 10)}.csv"`,
-        },
-    });
-}
-
 function respondPDF(buf: Buffer, name: string) {
     return new Response(new Uint8Array(buf), {
         headers: {
@@ -216,45 +282,9 @@ function respondPDF(buf: Buffer, name: string) {
     });
 }
 
-// ── CSV generators (clean formatting) ──
+// ── PDF helpers ──
 
 function fmtDate(d: Date) { return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); }
-
-function generateVendorTDSCSV(rows: TDSVendorRow[], totals: any, section: string, quarter: string, from: Date, to: Date): string {
-    const lines: string[] = [];
-    lines.push(`"TDS Report - Section ${section}"`);
-    lines.push(`"Period: ${fmtDate(from)} to ${fmtDate(to)} (${quarter})"`);
-    lines.push(`"Generated: ${fmtDate(new Date())}"`);
-    lines.push('');
-    lines.push('"Vendor ID","Vendor Name","PAN","GSTIN","Gross Sales (₹)","Orders","Commission (₹)","GST on Comm (₹)","Net Payable (₹)","TDS Rate","TDS Amount (₹)","Net After TDS (₹)"');
-
-    rows.forEach(r => {
-        lines.push(`"${r.vendorId}","${r.vendorName}","${r.pan || 'N/A'}","${r.gstin || 'N/A'}",${r.totalGrossSales.toFixed(2)},${r.totalOrders},${r.commission.toFixed(2)},${r.gstOnCommission.toFixed(2)},${r.netPayable.toFixed(2)},"${r.tdsRate}%",${r.tdsAmount.toFixed(2)},${r.netAfterTDS.toFixed(2)}`);
-    });
-
-    lines.push('');
-    lines.push(`"TOTALS","","","",${totals.totalGrossSales.toFixed(2)},${totals.totalOrders},${totals.totalCommission.toFixed(2)},${totals.totalGstOnCommission.toFixed(2)},${totals.totalNetPayable.toFixed(2)},"",${totals.totalTDS.toFixed(2)},${totals.totalNetAfterTDS.toFixed(2)}`);
-    return lines.join('\n');
-}
-
-function generateDeliveryTDSCSV(rows: TDSDeliveryRow[], totals: any, quarter: string, from: Date, to: Date): string {
-    const lines: string[] = [];
-    lines.push(`"TDS Report - Section 194C (Delivery Partners)"`);
-    lines.push(`"Period: ${fmtDate(from)} to ${fmtDate(to)} (${quarter})"`);
-    lines.push(`"Generated: ${fmtDate(new Date())}"`);
-    lines.push('');
-    lines.push('"Partner ID","Name","PAN","Phone","Deliveries","Earnings (₹)","TDS Rate","TDS Amount (₹)","Net After TDS (₹)"');
-
-    rows.forEach(r => {
-        lines.push(`"${r.deliveryPersonId}","${r.name}","${r.pan || 'N/A'}","${r.phone}",${r.totalDeliveries},${r.totalEarnings.toFixed(2)},"${r.tdsRate}%",${r.tdsAmount.toFixed(2)},${r.netAfterTDS.toFixed(2)}`);
-    });
-
-    lines.push('');
-    lines.push(`"TOTALS","","","",${totals.totalDeliveries},${totals.totalEarnings.toFixed(2)},"",${totals.totalTDS.toFixed(2)},${totals.totalNetAfterTDS.toFixed(2)}`);
-    return lines.join('\n');
-}
-
-// ── PDF generators ──
 
 function generateVendorTDSPDF(rows: TDSVendorRow[], totals: any, section: string, quarter: string, from: Date, to: Date): Buffer {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -350,3 +380,8 @@ function generateDeliveryTDSPDF(rows: TDSDeliveryRow[], totals: any, quarter: st
 
     return Buffer.from(doc.output('arraybuffer'));
 }
+
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

@@ -195,7 +195,7 @@ export default function SpecialOffersPage() {
             {/* Stats */}
             <div className="grid grid-cols-3" style={{ gap: '1.5rem' }}>
                 {[
-                    { label: 'Total Offers', value: offers.length, icon: Sparkles, color: '#F4511E', bg: 'rgba(244,81,30,0.1)' },
+                    { label: 'Total Offers', value: offers.length, icon: Sparkles, color: '#187427', bg: 'rgba(24,116,39,0.1)' },
                     { label: 'Active', value: offers.filter(o => o.isActive).length, icon: ToggleRight, color: '#10B981', bg: 'rgba(16,185,129,0.1)' },
                     { label: 'Inactive', value: offers.filter(o => !o.isActive).length, icon: ToggleLeft, color: '#F59E0B', bg: 'rgba(245,158,11,0.1)' },
                 ].map((stat, i) => (

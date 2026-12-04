@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
 import { collections, cachedCollection } from '@/lib/firebase-admin';
+import { getInvoiceNumberMap, invoiceNumberFor } from '@/lib/invoice-lookup';
+import { reportResponse, platformMeta, formatDay } from '@/lib/report-export';
+import type { XlsxSheetSpec } from '@/lib/xlsx-writer';
+import { withAdmin } from '@/lib/api-guard';
+import { istDayBoundsFromString, istMonthKey } from '@/lib/fiscal';
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
     try {
         const { searchParams } = new URL(request.url);
         const startDate = searchParams.get('startDate');
@@ -25,7 +30,11 @@ export async function GET(request: Request) {
         // Get all orders
         const orderDocs = await cachedCollection(collections.orders);
 
+        // Invoice numbers so every credit note row can be traced to its invoice
+        const invoiceNumbers = await getInvoiceNumberMap();
+
         interface RefundEntry {
+            invoiceNumber: string;
             orderId: string;
             vendorId: string;
             vendorName: string;
@@ -86,15 +95,15 @@ export async function GET(request: Request) {
             const dateObj = orderDate instanceof Date ? orderDate : new Date(orderDate);
 
             // Apply date filters
+            // IST day bounds — setHours() on a UTC host starts the day at
+            // 05:30 IST and drops that morning's refunds from the period.
             if (startDate) {
-                const start = new Date(startDate);
-                start.setHours(0, 0, 0, 0);
-                if (dateObj < start) return;
+                const b = istDayBoundsFromString(startDate);
+                if (b && dateObj < b.start) return;
             }
             if (endDate) {
-                const end = new Date(endDate);
-                end.setHours(23, 59, 59, 999);
-                if (dateObj > end) return;
+                const b = istDayBoundsFromString(endDate);
+                if (b && dateObj > b.end) return;
             }
 
             const vendorId = (order.vendorId as string) || '';
@@ -111,6 +120,7 @@ export async function GET(request: Request) {
             const paymentMode = (order.paymentMode as string) || 'Unknown';
 
             refundEntries.push({
+                invoiceNumber: invoiceNumberFor(invoiceNumbers, order.id),
                 orderId: order.id,
                 vendorId,
                 vendorName,
@@ -128,7 +138,7 @@ export async function GET(request: Request) {
             });
 
             // Monthly aggregation
-            const monthKey = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
+            const monthKey = istMonthKey(dateObj);
             const monthName = dateObj.toLocaleString('default', { month: 'long', year: 'numeric' });
 
             if (!monthlyRefunds[monthKey]) {
@@ -166,6 +176,55 @@ export async function GET(request: Request) {
         refundEntries.sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime());
         const monthlyData = Object.values(monthlyRefunds).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
 
+        // ── File export (styled .xlsx by default, CSV on request) ──
+        const format = searchParams.get('format');
+        if (format === 'csv' || format === 'xlsx') {
+            const spec: XlsxSheetSpec = {
+                sheetName: 'Refunds',
+                title: 'Cancellation & Refund Register',
+                subtitle: 'Cancelled orders and the refunds raised against them',
+                meta: platformMeta([
+                    {
+                        label: 'Period',
+                        value: startDate || endDate
+                            ? `${startDate ? formatDay(startDate) : 'Beginning'} to ${endDate ? formatDay(endDate) : 'Date'}`
+                            : 'All time',
+                    },
+                    { label: 'Status filter', value: statusFilter || 'All' },
+                    { label: 'Cancellations', value: String(summary.totalRefunds) },
+                ]),
+                columns: [
+                    { header: 'Invoice No.', key: 'invoiceNumber', width: 20 },
+                    { header: 'Order ID', key: 'orderId', width: 24 },
+                    { header: 'Customer', key: 'customerName', width: 22 },
+                    { header: 'Restaurant', key: 'vendorName', width: 24 },
+                    { header: 'Order Date', key: 'orderDateLabel', width: 14 },
+                    { header: 'Refund Date', key: 'refundDateLabel', width: 14 },
+                    { header: 'Order Total', key: 'orderTotal', width: 14, type: 'currency' },
+                    { header: 'Refund Amount', key: 'refundAmount', width: 15, type: 'currency' },
+                    { header: 'Payment Mode', key: 'paymentMode', width: 14 },
+                    { header: 'Cancelled By', key: 'cancelledBy', width: 14 },
+                    { header: 'Reason', key: 'refundReason', width: 34 },
+                    { header: 'Refund Status', key: 'refundStatus', width: 14 },
+                ],
+                rows: refundEntries.map(e => ({
+                    ...e,
+                    orderDateLabel: formatDay(e.orderDate),
+                    refundDateLabel: formatDay(e.refundDate),
+                })) as unknown as Array<Record<string, unknown>>,
+                totals: {
+                    invoiceNumber: 'TOTAL',
+                    orderTotal: Math.round(refundEntries.reduce((s, e) => s + (e.orderTotal || 0), 0) * 100) / 100,
+                    refundAmount: Math.round(summary.totalRefundAmount * 100) / 100,
+                },
+                notes: [
+                    'A credit note should be issued against the original tax invoice for every completed refund.',
+                    'COD cancellations carry no refund outflow — they are listed for completeness.',
+                ],
+            };
+            return reportResponse(spec, `Refunds_${new Date().toISOString().slice(0, 10)}`, format);
+        }
+
         return NextResponse.json({
             success: true,
             data: {
@@ -183,3 +242,7 @@ export async function GET(request: Request) {
     }
 }
 
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

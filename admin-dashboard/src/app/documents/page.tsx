@@ -56,7 +56,7 @@ export default function DocumentsPage() {
 
             {/* Tabs */}
             <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
-                <TabBtn active={tab === 'vendors'} onClick={() => { setTab('vendors'); setSelected(null); }} icon={<Store size={18} />} label="Vendors" count={summary.totalVendors || 0} color="#F4511E" />
+                <TabBtn active={tab === 'vendors'} onClick={() => { setTab('vendors'); setSelected(null); }} icon={<Store size={18} />} label="Vendors" count={summary.totalVendors || 0} color="#187427" />
                 <TabBtn active={tab === 'delivery'} onClick={() => { setTab('delivery'); setSelected(null); }} icon={<Bike size={18} />} label="Delivery Partners" count={summary.totalDP || 0} color="#8B5CF6" />
             </div>
 
@@ -64,7 +64,7 @@ export default function DocumentsPage() {
             {!loading && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
                     {tab === 'vendors' ? (<>
-                        <Stat label="Total Vendors" value={fmt(summary.totalVendors)} color="#F4511E" />
+                        <Stat label="Total Vendors" value={fmt(summary.totalVendors)} color="#187427" />
                         <Stat label="Verified" value={fmt(summary.verifiedVendors)} color="#10B981" />
                         <Stat label="With PAN" value={fmt(summary.vendorsWithPAN)} color="#3B82F6" />
                         <Stat label="With GSTIN" value={fmt(summary.vendorsWithGST)} color="#F59E0B" />
@@ -86,7 +86,7 @@ export default function DocumentsPage() {
                     <input type="text" placeholder="Search name, phone, PAN, email..." value={search} onChange={e => setSearch(e.target.value)} style={{ width: '100%', padding: '8px 10px 8px 30px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--foreground)', fontSize: '0.82rem', outline: 'none' }} />
                 </div>
                 {(['all', 'verified', 'unverified', 'missing'] as const).map(f => (
-                    <button key={f} onClick={() => setFilter(f)} style={{ padding: '6px 14px', borderRadius: 20, border: filter === f ? '2px solid var(--primary)' : '1px solid var(--glass-border)', background: filter === f ? 'rgba(244,81,30,0.1)' : 'var(--surface)', color: filter === f ? 'var(--primary)' : 'var(--foreground-secondary)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', textTransform: 'capitalize' }}>
+                    <button key={f} onClick={() => setFilter(f)} style={{ padding: '6px 14px', borderRadius: 20, border: filter === f ? '2px solid var(--primary)' : '1px solid var(--glass-border)', background: filter === f ? 'rgba(24,116,39,0.1)' : 'var(--surface)', color: filter === f ? 'var(--primary)' : 'var(--foreground-secondary)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', textTransform: 'capitalize' }}>
                         {f === 'missing' ? '⚠ Missing Docs' : f}
                     </button>
                 ))}
@@ -115,7 +115,7 @@ export default function DocumentsPage() {
                                         <DocBadge value={v.fssaiLicense} />
                                         <DocBadge value={v.bankAccountNumber} label={v.bankName ? `${v.bankName}` : ''} />
                                         <span>{v.isVerified ? <CheckCircle size={16} style={{ color: '#10B981' }} /> : <XCircle size={16} style={{ color: '#EF4444' }} />}</span>
-                                        <button onClick={() => setSelected(v)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(244,81,30,0.1)', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600 }}><Eye size={13} /> View</button>
+                                        <button onClick={() => setSelected(v)} style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: 'rgba(24,116,39,0.1)', color: 'var(--primary)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600 }}><Eye size={13} /> View</button>
                                     </div>
                                 ))}
                             </>
@@ -150,7 +150,7 @@ export default function DocumentsPage() {
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: 40, overflowY: 'auto' }} onClick={() => setSelected(null)}>
                         <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 30, opacity: 0 }} onClick={e => e.stopPropagation()} className="glass-card" style={{ width: '100%', maxWidth: 700, margin: '0 20px 40px', padding: 0, overflow: 'hidden' }}>
                             {/* Modal Header */}
-                            <div style={{ padding: '16px 20px', background: tab === 'vendors' ? '#F4511E' : '#8B5CF6', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ padding: '16px 20px', background: tab === 'vendors' ? '#187427' : '#8B5CF6', color: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                                     {(selected.profileImageUrl || selected.profilePhotoUrl) ? <img src={selected.profileImageUrl || selected.profilePhotoUrl} alt="" style={{ width: 44, height: 44, borderRadius: 10, objectFit: 'cover', border: '2px solid rgba(255,255,255,0.3)' }} /> : <div style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{tab === 'vendors' ? <Store size={22} /> : <Bike size={22} />}</div>}
                                     <div>
@@ -272,7 +272,7 @@ function DocRow({ label, number, url, url2, required }: { label: string; number:
             </span>
             {number ? <span style={{ fontFamily: 'monospace', fontWeight: 500, fontSize: '0.82rem' }}>{number}</span> : !url && <span style={{ color: required ? '#EF4444' : '#F59E0B', fontSize: '0.75rem', fontWeight: required ? 600 : 400 }}>{required ? '⚠️ Not uploaded (Required)' : 'Not provided'}</span>}
             <span style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-                {url && <a href={url} target="_blank" rel="noopener noreferrer" style={{ padding: '3px 8px', borderRadius: 6, background: 'rgba(244,81,30,0.1)', color: 'var(--primary)', fontSize: '0.68rem', fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 3 }}><ExternalLink size={11} /> View</a>}
+                {url && <a href={url} target="_blank" rel="noopener noreferrer" style={{ padding: '3px 8px', borderRadius: 6, background: 'rgba(24,116,39,0.1)', color: 'var(--primary)', fontSize: '0.68rem', fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 3 }}><ExternalLink size={11} /> View</a>}
                 {url2 && <a href={url2} target="_blank" rel="noopener noreferrer" style={{ padding: '3px 8px', borderRadius: 6, background: 'rgba(139,92,246,0.1)', color: '#8B5CF6', fontSize: '0.68rem', fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 3 }}><ExternalLink size={11} /> Back</a>}
             </span>
         </div>

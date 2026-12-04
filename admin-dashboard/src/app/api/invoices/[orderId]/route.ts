@@ -1,633 +1,275 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextResponse } from 'next/server';
-import { db, collections, cachedCollection } from '@/lib/firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
-import {
-    PLATFORM,
-    GST_RATES,
-    HSN_CODES,
-    generateInvoiceNumber,
-    type InvoiceData,
-    type InvoiceItem,
-    type TaxSummaryRow,
-} from '@/lib/invoice-constants';
-import { generateInvoicePDF } from '@/lib/invoice-pdf';
-import { verifyApiAuth, unauthorizedResponse, checkRateLimit, rateLimitedResponse } from '@/lib/api-auth';
-
-// Helper: parse Firestore timestamp to ISO string
-function tsToIso(v: any): string | null {
-    if (!v) return null;
-    if (v?.toDate) return v.toDate().toISOString();
-    if (v?._seconds) return new Date(v._seconds * 1000).toISOString();
-    const d = new Date(v);
-    return isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/**
- * Build InvoiceData from an order document
- */
-async function buildInvoiceData(orderId: string): Promise<InvoiceData> {
-    // 1. Fetch order
-    const orderDoc = await db.collection(collections.orders).doc(orderId).get();
-    if (!orderDoc.exists) {
-        throw new Error('Order not found');
-    }
-    const order = orderDoc.data()!;
-
-    // 2. Fetch vendor details
-    let vendor: any = {};
-    if (order.vendorId) {
-        const allVendors = await cachedCollection(collections.vendors);
-        const v = allVendors.find(vd => vd.id === order.vendorId);
-        if (v) vendor = v;
-    }
-
-    // 3. Get or create invoice number
-    let invoiceNumber: string;
-    const invoiceMetaRef = db.collection('invoices').doc(orderId);
-    const invoiceMeta = await invoiceMetaRef.get();
-
-    if (invoiceMeta.exists && invoiceMeta.data()?.invoiceNumber) {
-        invoiceNumber = invoiceMeta.data()!.invoiceNumber as string;
-    } else {
-        // Atomic counter increment
-        const counterRef = db.collection('counters').doc('invoices');
-        const counterDoc = await counterRef.get();
-
-        if (!counterDoc.exists) {
-            await counterRef.set({ lastNumber: 1 });
-            invoiceNumber = generateInvoiceNumber(1);
-        } else {
-            await counterRef.update({ lastNumber: FieldValue.increment(1) });
-            const updated = await counterRef.get();
-            const counter = updated.data()?.lastNumber || 1;
-            invoiceNumber = generateInvoiceNumber(counter as number);
-        }
-
-        // Save invoice metadata
-        await invoiceMetaRef.set({
-            invoiceNumber,
-            orderId,
-            vendorId: order.vendorId || '',
-            customerId: order.customerId || '',
-            total: order.total || 0,
-            createdAt: new Date().toISOString(),
-        });
-    }
-
-    // 4. Build item-wise tax breakdown
-    //
-    // IMPORTANT: In this system, item prices from the vendor are TAX-EXCLUSIVE.
-    // The mobile app (PricingCalculator.kt) computes GST separately and adds it on top:
-    //   gstOnFood = itemTotal × 5%
-    //   total = itemTotal + deliveryFee + totalGst
-    // So item.price IS the taxable value — do NOT divide by 1.05.
-    //
-    const items: InvoiceItem[] = (order.items || []).map((item: any, index: number) => {
-        const unitPrice = item.price || 0;
-        const quantity = item.quantity || 1;
-        const originalPrice = item.originalPrice || unitPrice;
-        const effectivePrice = (item.discountedPrice != null && item.discountedPrice < originalPrice)
-            ? item.discountedPrice : unitPrice;
-
-        const lineTotal = effectivePrice * quantity;
-        const itemDiscount = (originalPrice - effectivePrice) * quantity;
-
-        // Price is already tax-exclusive — taxableValue = lineTotal directly
-        const taxableValue = roundTo2(lineTotal);
-        const cgstAmount = roundTo2(taxableValue * GST_RATES.CGST / 100);
-        const sgstAmount = roundTo2(taxableValue * GST_RATES.SGST / 100);
-
-        return {
-            slNo: index + 1,
-            name: item.name || 'Item',
-            hsnCode: HSN_CODES.FOOD,
-            quantity,
-            unitPrice: effectivePrice,
-            discount: roundTo2(itemDiscount),
-            taxableValue,
-            cgstRate: GST_RATES.CGST,
-            cgstAmount,
-            sgstRate: GST_RATES.SGST,
-            sgstAmount,
-            totalAmount: roundTo2(taxableValue + cgstAmount + sgstAmount),
-        };
-    });
-
-    // 5. Bill summary — extract order-level amounts
-    const deliveryDiscount = order.discount || 0;
-    const hungerGameDiscount = order.hungerGameDiscount || 0;
-    const hungerGameLevel1Discount = order.hungerGameLevel1Discount || 0;
-    const hungerGameCouponDiscount = order.hungerGameCouponDiscount || 0;
-    const hungerGameLevel5Savings = order.hungerGameLevel5Savings || 0;
-    
-    const discount = hungerGameDiscount > 0
-        ? hungerGameDiscount
-        : (hungerGameLevel1Discount + hungerGameCouponDiscount + hungerGameLevel5Savings);
-        
-    const deliveryFee = order.deliveryFee || 0;     // tax-exclusive
-    const packagingFee = order.smallOrderSupportFee || 0;  // tax-exclusive
-    const tip = order.tip || 0;
-    const coinDiscount = order.coinDiscount || 0;
-    const promoDiscount = order.promoDiscount || 0;
-    const total = order.total || 0;
-
-    // Tax breakdown — prices are already tax-exclusive, compute tax on top
-    const foodTaxableAmount = roundTo2(items.reduce((sum, i) => sum + i.taxableValue, 0));
-    const foodCgst = roundTo2(items.reduce((sum, i) => sum + i.cgstAmount, 0));
-    const foodSgst = roundTo2(items.reduce((sum, i) => sum + i.sgstAmount, 0));
-
-    // Delivery fee is tax-exclusive; GST (18%) is added on top
-    const deliveryTaxable = roundTo2(deliveryFee);
-    const deliveryCgst = deliveryFee > 0 ? roundTo2(deliveryTaxable * 0.09) : 0;
-    const deliverySgst = deliveryFee > 0 ? roundTo2(deliveryTaxable * 0.09) : 0;
-
-    // Tax summary rows
-    const taxSummary: TaxSummaryRow[] = [
-        {
-            description: 'Food Items (Restaurant Service)',
-            hsnCode: HSN_CODES.FOOD,
-            taxableAmount: foodTaxableAmount,
-            cgstRate: GST_RATES.CGST,
-            cgstAmount: foodCgst,
-            sgstRate: GST_RATES.SGST,
-            sgstAmount: foodSgst,
-            totalTax: roundTo2(foodCgst + foodSgst),
-        },
-    ];
-
-    if (deliveryFee > 0) {
-        taxSummary.push({
-            description: 'Delivery Charges',
-            hsnCode: HSN_CODES.DELIVERY,
-            taxableAmount: deliveryTaxable,
-            cgstRate: 9,
-            cgstAmount: deliveryCgst,
-            sgstRate: 9,
-            sgstAmount: deliverySgst,
-            totalTax: roundTo2(deliveryCgst + deliverySgst),
-        });
-    }
-
-    // Platform fee is tax-exclusive; GST (18%) is added on top
-    const platformTaxable = roundTo2(packagingFee);
-    const platformCgst = packagingFee > 0 ? roundTo2(platformTaxable * 0.09) : 0;
-    const platformSgst = packagingFee > 0 ? roundTo2(platformTaxable * 0.09) : 0;
-
-    if (packagingFee > 0) {
-        taxSummary.push({
-            description: 'Platform / Convenience Fee',
-            hsnCode: HSN_CODES.PLATFORM,
-            taxableAmount: platformTaxable,
-            cgstRate: 9,
-            cgstAmount: platformCgst,
-            sgstRate: 9,
-            sgstAmount: platformSgst,
-            totalTax: roundTo2(platformCgst + platformSgst),
-        });
-    }
-
-    // Aggregate all taxes
-    const allCgst = roundTo2(foodCgst + deliveryCgst + platformCgst);
-    const allSgst = roundTo2(foodSgst + deliverySgst + platformSgst);
-    const allTax = roundTo2(allCgst + allSgst);
-    const allTaxable = roundTo2(foodTaxableAmount + deliveryTaxable + platformTaxable);
-
-    // Use stored GST values from the order when available so the invoice matches
-    // the exact amounts the customer was charged by the app (PricingCalculator uses
-    // 1-decimal rounding; per-item breakdown above uses 2-decimal for tax tables).
-    // order.gstOnFood = 5% of itemTotal, order.gstOnServices = 18% of (delivery + platform)
-    const storedGstOnFood = order.gstOnFood || 0;
-    const storedGstOnServices = order.gstOnServices || 0;
-    const storedTotalGst = order.taxes || roundTo2(storedGstOnFood + storedGstOnServices);
-
-    // For bill summary, split stored GST evenly into CGST/SGST
-    const billCgst = roundTo2(storedTotalGst / 2);
-    const billSgst = roundTo2(storedTotalGst - billCgst); // ensures no rounding loss
-
-    const roundOff = 0;
-
-    // 6. Format dates
-    const orderCreatedAt = tsToIso(order.createdAt) || new Date().toISOString();
-    const orderDateObj = new Date(orderCreatedAt);
-
-    const vendorName = order.vendorName || vendor.shopName || vendor.fullName || 'Restaurant';
-
-    const invoiceData: InvoiceData = {
-        invoiceNumber,
-        invoiceDate: formatDate(new Date()),
-        invoiceType: (vendor.gstin || PLATFORM.gstin) ? 'Tax Invoice' : 'Bill of Supply',
-        invoiceSubType: 'food',
-        onBehalfOf: `Raised by ${PLATFORM.name} on behalf of ${vendorName}`,
-
-        orderId: orderId.length > 12 ? orderId.slice(-12).toUpperCase() : orderId.toUpperCase(),
-        orderDate: formatDate(orderDateObj),
-        orderTime: formatTime(orderDateObj),
-        paymentMode: order.paymentMode || 'Cash on Delivery',
-        paymentStatus: order.paymentStatus || 'Pending',
-        transactionId: order.transactionId || order.paymentId || undefined,
-
-        customer: {
-            name: order.customerName || 'Customer',
-            phone: order.customerPhone || '',
-            deliveryAddress: order.deliveryAddress || '',
-        },
-
-        vendor: {
-            name: order.vendorName || vendor.shopName || vendor.fullName || 'Restaurant',
-            address: vendor.address || vendor.shopAddress || '',
-            city: vendor.city || '',
-            gstin: vendor.gstNumber || '',
-            fssaiLicense: vendor.fssaiLicense || '',
-            phone: vendor.phoneNumber || vendor.phone || '',
-        },
-
-        items,
-
-        billSummary: {
-            itemTotal: roundTo2(foodTaxableAmount),
-            discount: roundTo2(discount),
-            deliveryDiscount: roundTo2(deliveryDiscount),
-            hungerGameDiscount: roundTo2(hungerGameDiscount),
-            deliveryFee: roundTo2(deliveryTaxable),
-            packagingFee: roundTo2(platformTaxable),
-            tip: roundTo2(tip),
-            coinDiscount: roundTo2(coinDiscount),
-            promoDiscount: roundTo2(promoDiscount),
-            taxableAmount: allTaxable,
-            cgst: billCgst,
-            sgst: billSgst,
-            totalTax: roundTo2(billCgst + billSgst),
-            roundOff,
-            grandTotal: roundTo2(total),
-        },
-
-        taxSummary,
-        platform: PLATFORM,
-        orderStatus: order.status || 'Unknown',
-    };
-
-    return invoiceData;
-}
-
-/**
- * Build a specific type of invoice from order data.
- * type: 'food' (on behalf of vendor), 'delivery' (on behalf of delivery person), 'platform' (by Delito)
- */
-async function buildTypedInvoice(orderId: string, type: 'food' | 'delivery' | 'platform'): Promise<InvoiceData> {
-    const base = await buildInvoiceData(orderId);
-
-    // Fetch order once for stored GST values + delivery person name
-    const orderDoc = await db.collection(collections.orders).doc(orderId).get();
-    const order = orderDoc.data() || {};
-
-    let dpName = 'Delivery Partner';
-    let dpGstin = '';
-    let dpPhone = '';
-    if (type === 'delivery' && order.deliveryPersonId) {
-        const allDPs = await cachedCollection(collections.deliveryPersons);
-        const dp = allDPs.find(d => d.id === order.deliveryPersonId);
-        if (dp) {
-            dpName = (dp.fullName as string) || 'Delivery Partner';
-            dpGstin = (dp.gstNumber as string) || (dp.gstin as string) || '';
-            dpPhone = (dp.phoneNumber as string) || (dp.phone as string) || '';
-        }
-    }
-
-    // Stored GST values from the app (PricingCalculator uses 1-decimal rounding)
-    const storedGstOnFood = order.gstOnFood || 0;
-    const storedGstOnServices = order.gstOnServices || 0;
-
-    const suffixMap = { food: 'F', delivery: 'D', platform: 'P' };
-    const invoiceNum = `${base.invoiceNumber}-${suffixMap[type]}`;
-
-    if (type === 'food') {
-        // Food invoice: only food items, on behalf of vendor
-        const foodItemTotal = roundTo2(base.items.reduce((s, i) => s + i.taxableValue, 0));
-        // Use per-item 2-decimal breakdown for tax summary table
-        const foodCgstDetailed = roundTo2(base.items.reduce((s, i) => s + i.cgstAmount, 0));
-        const foodSgstDetailed = roundTo2(base.items.reduce((s, i) => s + i.sgstAmount, 0));
-        // For bill summary, use the stored gstOnFood from the order (matches app's 1-decimal)
-        // This is stored on the base.billSummary through the parent buildInvoiceData
-        // base already has billCgst/billSgst from stored values, but those include services GST too.
-        // We need just the food GST portion. Fetch from order.
-        const orderDoc = await db.collection(collections.orders).doc(orderId).get();
-        const orderData = orderDoc.data() || {};
-        const storedFoodGst = orderData.gstOnFood || roundTo2(foodCgstDetailed + foodSgstDetailed);
-        const foodBillCgst = roundTo2(storedFoodGst / 2);
-        const foodBillSgst = roundTo2(storedFoodGst - foodBillCgst);
-        const foodTotalTax = roundTo2(foodBillCgst + foodBillSgst);
-        const foodGross = roundTo2(foodItemTotal + foodTotalTax);
-        
-        // Clone base and override specific sections
-        const foodInvoice: InvoiceData = {
-            ...base,
-            invoiceNumber: invoiceNum,
-            invoiceSubType: 'food',
-            invoiceType: 'Bill of Supply',
-            onBehalfOf: `Issued by ${base.vendor.name}`,
-            items: base.items,
-            taxSummary: base.taxSummary.filter(t => t.hsnCode === HSN_CODES.FOOD),
-            billSummary: {
-                ...base.billSummary,
-                itemTotal: foodItemTotal,
-                discount: roundTo2(base.billSummary.discount),
-                deliveryDiscount: roundTo2(base.billSummary.deliveryDiscount),
-                hungerGameDiscount: roundTo2(base.billSummary.hungerGameDiscount),
-                deliveryFee: 0,
-                packagingFee: 0,
-                tip: 0,
-                coinDiscount: roundTo2(base.billSummary.coinDiscount),
-                promoDiscount: roundTo2(base.billSummary.promoDiscount),
-                taxableAmount: foodItemTotal,
-                cgst: foodBillCgst,
-                sgst: foodBillSgst,
-                totalTax: foodTotalTax,
-                roundOff: 0,
-                grandTotal: roundTo2(foodGross - (base.billSummary.discount + base.billSummary.deliveryDiscount + base.billSummary.hungerGameDiscount + base.billSummary.coinDiscount + base.billSummary.promoDiscount)),
-            },
-        };
-        return foodInvoice;
-    }
-
-    if (type === 'delivery') {
-        // Delivery invoice: delivery fee only, on behalf of delivery person
-        // base.billSummary.deliveryFee is the tax-exclusive delivery fee from the order
-        const deliveryTaxable = base.billSummary.deliveryFee;
-        // Use stored gstOnServices for the delivery portion
-        // gstOnServices = 18% of (deliveryFee + platformFee)
-        // Delivery's share = gstOnServices × deliveryFee / (deliveryFee + platformFee)
-        const orderDoc2 = await db.collection(collections.orders).doc(orderId).get();
-        const orderData2 = orderDoc2.data() || {};
-        const storedGstOnServices = orderData2.gstOnServices || 0;
-        const totalServiceBase = deliveryTaxable + base.billSummary.packagingFee;
-        const deliveryGstShare = totalServiceBase > 0
-            ? roundTo2(storedGstOnServices * deliveryTaxable / totalServiceBase)
-            : roundTo2(deliveryTaxable * 0.18);
-        const dCgst = roundTo2(deliveryGstShare / 2);
-        const dSgst = roundTo2(deliveryGstShare - dCgst);
-        const dTotalTax = roundTo2(dCgst + dSgst);
-        const tipAmount = base.billSummary.tip;
-        // Grand total = delivery fee + delivery GST + tip
-        const dGrand = roundTo2(deliveryTaxable + dTotalTax + tipAmount);
-        
-        const deliveryItems = deliveryTaxable > 0 ? [{
-            slNo: 1,
-            name: 'Delivery Charges',
-            hsnCode: HSN_CODES.DELIVERY,
-            quantity: 1,
-            unitPrice: deliveryTaxable,
-            discount: 0,
-            taxableValue: deliveryTaxable,
-            cgstRate: 9,
-            cgstAmount: dCgst,
-            sgstRate: 9,
-            sgstAmount: dSgst,
-            totalAmount: roundTo2(deliveryTaxable + dCgst + dSgst),
-        }] : [];
-
-        const deliveryInvoice: InvoiceData = {
-            ...base,
-            invoiceNumber: invoiceNum,
-            invoiceSubType: 'delivery',
-            invoiceType: 'Bill of Supply',
-            onBehalfOf: `Issued by ${dpName}`,
-            vendor: {
-                name: dpName,
-                address: 'Delivery Partner',
-                city: '',
-                gstin: dpGstin,
-                fssaiLicense: '',
-                phone: dpPhone,
-            },
-            items: deliveryItems,
-            taxSummary: deliveryTaxable > 0 ? [{
-                description: 'Delivery Charges',
-                hsnCode: HSN_CODES.DELIVERY,
-                taxableAmount: deliveryTaxable,
-                cgstRate: 9,
-                cgstAmount: dCgst,
-                sgstRate: 9,
-                sgstAmount: dSgst,
-                totalTax: dTotalTax,
-            }] : [],
-            billSummary: {
-                ...base.billSummary,
-                itemTotal: roundTo2(deliveryTaxable),
-                discount: 0,
-                deliveryDiscount: 0,
-                hungerGameDiscount: 0,
-                deliveryFee: 0, // It's an item now
-                packagingFee: 0,
-                tip: roundTo2(base.billSummary.tip),
-                coinDiscount: 0,
-                promoDiscount: 0,
-                taxableAmount: deliveryTaxable,
-                cgst: dCgst,
-                sgst: dSgst,
-                totalTax: dTotalTax,
-                roundOff: 0,
-                grandTotal: dGrand,
-            },
-        };
-    }
-
-    // Platform fee invoice: by Delito itself
-    // base.billSummary.packagingFee is the tax-exclusive platform fee from the order
-    const pfTaxable = base.billSummary.packagingFee;
-    // Use stored gstOnServices for the platform portion
-    const orderDoc3 = await db.collection(collections.orders).doc(orderId).get();
-    const orderData3 = orderDoc3.data() || {};
-    const storedGstOnServices3 = orderData3.gstOnServices || 0;
-    const totalServiceBase3 = base.billSummary.deliveryFee + pfTaxable;
-    const platformGstShare = totalServiceBase3 > 0
-        ? roundTo2(storedGstOnServices3 * pfTaxable / totalServiceBase3)
-        : roundTo2(pfTaxable * 0.18);
-    const pfCgst = roundTo2(platformGstShare / 2);
-    const pfSgst = roundTo2(platformGstShare - pfCgst);
-    const pfTotalTax = roundTo2(pfCgst + pfSgst);
-    const pfGrand = roundTo2(pfTaxable + pfTotalTax);
-
-    return {
-        ...base,
-        invoiceNumber: invoiceNum,
-        invoiceSubType: 'platform',
-        onBehalfOf: `Raised by ${PLATFORM.name} (${PLATFORM.legalName})`,
-        items: pfTaxable > 0 ? [{
-            slNo: 1,
-            name: 'Platform / Convenience Fee',
-            hsnCode: HSN_CODES.PLATFORM,
-            quantity: 1,
-            unitPrice: pfTaxable,
-            discount: 0,
-            taxableValue: pfTaxable,
-            cgstRate: 9,
-            cgstAmount: pfCgst,
-            sgstRate: 9,
-            sgstAmount: pfSgst,
-            totalAmount: roundTo2(pfTaxable + pfCgst + pfSgst),
-        }] : [],
-        taxSummary: pfTaxable > 0 ? [{
-            description: 'Platform / Convenience Fee',
-            hsnCode: HSN_CODES.PLATFORM,
-            taxableAmount: pfTaxable,
-            cgstRate: 9,
-            cgstAmount: pfCgst,
-            sgstRate: 9,
-            sgstAmount: pfSgst,
-            totalTax: pfTotalTax,
-        }] : [],
-        billSummary: {
-            ...base.billSummary,
-            itemTotal: roundTo2(pfTaxable),
-            discount: 0,
-            deliveryDiscount: 0,
-            hungerGameDiscount: 0,
-            deliveryFee: 0,
-            packagingFee: 0, // It's an item now
-            tip: 0,
-            coinDiscount: 0,
-            promoDiscount: 0,
-            taxableAmount: pfTaxable,
-            cgst: pfCgst,
-            sgst: pfSgst,
-            totalTax: pfTotalTax,
-            roundOff: 0,
-            grandTotal: pfGrand,
-        },
-    };
-}
-
 /**
  * GET /api/invoices/[orderId]
- * Query params:
- *   format=pdf|json (default json)
- *   type=food|delivery|platform (specific invoice type; omit for combined)
+ *
+ *   ?format=pdf     download the tax invoice (issues a serial if none exists)
+ *   ?issue=true     allocate a serial without downloading
+ *   (neither)       preview — reads only, never allocates
+ *
+ * ── One order, one tax invoice ───────────────────────────────────────────
+ *
+ * Under GST s.9(5) Delito is the supplier of record for restaurant service and
+ * for delivery service supplied through the platform. So a single tax invoice
+ * is issued per order under Delito's GSTIN, covering food (5%), delivery (18%)
+ * and the platform fee (18%). The restaurant and the delivery partner are shown
+ * for reference and neither receives a separately numbered document.
+ *
+ * The previous `?type=food|delivery|platform` split issued three documents
+ * sharing one serial with -F/-D/-P suffixes, attributed to three different
+ * suppliers, whose totals did not sum back to the order. It is gone; the
+ * parameter is accepted and ignored so old links keep working.
+ *
+ * ── The document is frozen ───────────────────────────────────────────────
+ *
+ * Everything printed is computed once, at issue, and stored under
+ * `invoices/{orderId}`. Re-rendering reads that record and nothing else, so an
+ * invoice already in a customer's hands cannot change because a vendor edited
+ * their GSTIN or a rounding rule was fixed.
  */
-export async function GET(
-    request: Request,
-    { params }: { params: Promise<{ orderId: string }> }
-) {
-    try {
-        // Auth check
-        const authResult = await verifyApiAuth(request);
-        if (!authResult.authenticated) {
-            return unauthorizedResponse(authResult.error);
+
+import { NextResponse } from 'next/server';
+import { Timestamp } from 'firebase-admin/firestore';
+import { db, collections } from '@/lib/firebase-admin';
+import { withAdmin } from '@/lib/api-guard';
+import { checkRateLimit, rateLimitedResponse, type AdminResult } from '@/lib/api-auth';
+import { generateInvoicePDF } from '@/lib/invoice-pdf';
+import { INVOICE_SCHEMA_VERSION, type StoredInvoice } from '@/lib/invoice-document';
+import { buildInvoiceDraft, type ComposedInvoice } from '@/lib/invoice-compose';
+import { storedInvoiceToRenderData } from '@/lib/invoice-render';
+import { SERIES, assertCounterContinued, counterDocId, formatSerial } from '@/lib/invoice-series';
+import { financialYearOf, toDate } from '@/lib/fiscal';
+
+const INVOICES = 'invoices';
+
+/**
+ * Build the document that would be issued for this order, without issuing it.
+ * Reads the order and its related records, then composes with the shared,
+ * pure builder in lib/invoice-compose.ts (also used by the renumbering script).
+ */
+async function composeInvoice(orderId: string): Promise<ComposedInvoice & { order: any }> {
+    const orderSnap = await db.collection(collections.orders).doc(orderId).get();
+    if (!orderSnap.exists) throw new Error('Order not found');
+    const order = orderSnap.data()!;
+
+    // Point reads, not a scan of every vendor and delivery person.
+    const [vendorSnap, dpSnap] = await Promise.all([
+        order.vendorId
+            ? db.collection(collections.vendors).doc(order.vendorId as string).get()
+            : Promise.resolve(null),
+        order.deliveryPersonId
+            ? db.collection(collections.deliveryPersons).doc(order.deliveryPersonId as string).get()
+            : Promise.resolve(null),
+    ]);
+    const vendor: any = vendorSnap?.exists ? vendorSnap.data() : {};
+    const deliveryPerson: any = dpSnap?.exists ? dpSnap.data() : {};
+
+    return { ...buildInvoiceDraft(orderId, order, vendor, deliveryPerson), order };
+}
+
+/**
+ * Read whatever has been recorded for this order.
+ *
+ * Two shapes exist. A Phase-2 record is the frozen document and renders
+ * directly. A pre-Phase-2 record holds only a serial from the closed
+ * INV-2026-nnnnnn series — that number is already spent and already in a
+ * customer's hands, so it must be carried forward rather than replaced, and a
+ * second serial must never be drawn for the same order.
+ */
+async function readInvoiceRecord(orderId: string): Promise<{
+    document: StoredInvoice | null;
+    legacyNumber: string | null;
+    /** ISO invoice date fixed by scripts/renumber-invoice-series.js, if any. */
+    reservedDate: string | null;
+}> {
+    const snap = await db.collection(INVOICES).doc(orderId).get();
+    if (!snap.exists) return { document: null, legacyNumber: null, reservedDate: null };
+    const data = snap.data() as any;
+    if (!data?.invoiceNumber) return { document: null, legacyNumber: null, reservedDate: null };
+    if (data.schemaVersion === INVOICE_SCHEMA_VERSION) {
+        return { document: data as StoredInvoice, legacyNumber: null, reservedDate: null };
+    }
+    // A number without a document: either an old pre-Phase-2 serial, or one
+    // reserved in delivery-date order by the renumbering script (which also
+    // fixes the invoice date). Both are carried forward, never replaced.
+    return {
+        document: null,
+        legacyNumber: String(data.invoiceNumber),
+        reservedDate: typeof data.invoiceDate === 'string' && data.invoiceDate ? data.invoiceDate : null,
+    };
+}
+
+/**
+ * Issue the invoice: allocate the next serial in this financial year's series
+ * and write the frozen document, in one transaction. If the write fails the
+ * counter never moved, so the series cannot develop a hole.
+ */
+async function issueInvoice(
+    orderId: string,
+    draft: Awaited<ReturnType<typeof composeInvoice>>['draft'],
+    issuedBy: string,
+    legacyNumber: string | null,
+    reservedDate: string | null = null
+): Promise<StoredInvoice> {
+    const invoiceRef = db.collection(INVOICES).doc(orderId);
+    const now = new Date();
+    const fy = financialYearOf(now);
+    const counterRef = db.collection('counters').doc(counterDocId('invoice', fy.label));
+
+    return db.runTransaction(async (tx) => {
+        const existing = await tx.get(invoiceRef);
+        const existingData = existing.exists ? (existing.data() as any) : null;
+        if (existingData?.invoiceNumber && existingData.schemaVersion === INVOICE_SCHEMA_VERSION) {
+            return existingData as StoredInvoice;
         }
 
-        // Rate limit
-        const rl = checkRateLimit(`invoices:${authResult.uid}`, 30, 60_000);
+        // A legacy serial is already allocated and already issued to the
+        // customer. Upgrading the record to a stored document must reuse that
+        // number and leave the counter alone — drawing a new one would put two
+        // serials against a single supply.
+        const legacy = legacyNumber ? parseInt(legacyNumber.replace(/\D/g, '').slice(-6), 10) || 0 : 0;
+        let sequence = legacy;
+        let invoiceNumber = legacyNumber || '';
+
+        if (!legacyNumber) {
+            const counterSnap = await tx.get(counterRef);
+            assertCounterContinued('invoice', fy.label, counterSnap.data());
+            let current: number;
+            if (!counterSnap.exists) {
+                current = 0;
+            } else {
+                const raw = counterSnap.data()?.lastNumber;
+                if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+                    throw new Error('Invoice counter is unreadable — refusing to allocate a number');
+                }
+                current = raw;
+            }
+            sequence = current + 1;
+            invoiceNumber = formatSerial('invoice', fy.label, sequence);
+        }
+
+        const issuedAt = Timestamp.now();
+
+        // A number reserved by the renumbering script is part of the live
+        // continued series; only a pre-Phase-2 serial with no reservation is
+        // marked LEGACY.
+        const reservedFy = reservedDate ? financialYearOf(new Date(reservedDate)).label : '';
+        const document: StoredInvoice = {
+            ...draft,
+            invoiceNumber,
+            series: legacyNumber ? (reservedDate ? SERIES.invoice.prefix : 'LEGACY') : SERIES.invoice.prefix,
+            sequence,
+            financialYear: legacyNumber ? reservedFy : fy.label,
+            // Reserved numbers carry the delivery date (date of supply) so the
+            // series reads in date order.
+            invoiceDate: reservedDate || issuedAt.toDate().toISOString(),
+            issuedAt: issuedAt.toDate().toISOString(),
+            issuedBy,
+        };
+
+        if (!legacyNumber) {
+            tx.set(counterRef, {
+                lastNumber: sequence,
+                series: SERIES.invoice.prefix,
+                financialYear: fy.label,
+                updatedAt: issuedAt,
+            }, { merge: true });
+        }
+
+        // The whole document, not just its number.
+        tx.set(invoiceRef, { ...document, issuedAtTs: issuedAt }, { merge: true });
+
+        return document;
+    });
+}
+
+async function handleGET(
+    request: Request,
+    { params }: { params: Promise<{ orderId: string }> },
+    auth: AdminResult
+) {
+    try {
+        const rl = checkRateLimit(`invoices:${auth.uid}`, 30, 60_000);
         if (!rl.allowed) return rateLimitedResponse();
 
         const { orderId } = await params;
-        const { searchParams } = new URL(request.url);
-        const format = searchParams.get('format');
-        const type = searchParams.get('type') as 'food' | 'delivery' | 'platform' | null;
-
         if (!orderId) {
-            return NextResponse.json(
-                { success: false, error: 'Order ID is required' },
-                { status: 400 }
-            );
+            return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
         }
 
-        // If a specific type is requested, build that specific invoice
-        if (type && ['food', 'delivery', 'platform'].includes(type)) {
-            const invoiceData = await buildTypedInvoice(orderId, type);
+        const { searchParams } = new URL(request.url);
+        const format = searchParams.get('format');
+        const issue = format === 'pdf' || searchParams.get('issue') === 'true';
 
-            // Guard: don't generate a blank invoice when the respective fee is 0
-            if (invoiceData.items.length === 0 && invoiceData.billSummary.grandTotal === 0) {
-                const typeLabels: Record<string, string> = {
-                    food: 'food items',
-                    delivery: 'delivery fee',
-                    platform: 'platform/convenience fee',
-                };
-                return NextResponse.json(
-                    {
-                        success: false,
-                        error: `No ${typeLabels[type] || type} was charged for this order. ${type.charAt(0).toUpperCase() + type.slice(1)} invoice is not applicable.`,
-                    },
-                    { status: 400 }
-                );
-            }
+        // Already issued? Serve the frozen document and touch nothing.
+        const record = await readInvoiceRecord(orderId);
+        let stored = record.document;
 
-            if (format === 'pdf') {
-                const pdfBuffer = generateInvoicePDF(invoiceData);
-                const typeLabels = { food: 'Food', delivery: 'Delivery', platform: 'Platform' };
-                return new Response(new Uint8Array(pdfBuffer), {
-                    status: 200,
-                    headers: {
-                        'Content-Type': 'application/pdf',
-                        'Content-Disposition': `attachment; filename="Invoice-${invoiceData.invoiceNumber}-${typeLabels[type]}.pdf"`,
-                        'Content-Length': pdfBuffer.length.toString(),
+        if (!stored) {
+            const { draft, issuable, statusBlock } = await composeInvoice(orderId);
+            // A legacy serial is already spent, so status no longer gates it.
+            const blocked = issuable.ok ? (record.legacyNumber ? null : statusBlock) : issuable.reason;
+
+            if (!issue) {
+                // Preview. No serial is consumed; the draft carries whatever
+                // reason it could not be issued so the admin sees it before
+                // clicking download.
+                const preview = storedInvoiceToRenderData({
+                    ...draft,
+                    invoiceNumber: record.legacyNumber || '',
+                    series: SERIES.invoice.prefix,
+                    sequence: 0,
+                    financialYear: financialYearOf(new Date(record.reservedDate || Date.now())).label,
+                    invoiceDate: record.reservedDate || new Date().toISOString(),
+                    issuedAt: '',
+                    issuedBy: '',
+                } as StoredInvoice);
+
+                return NextResponse.json({
+                    success: true,
+                    data: {
+                        ...preview,
+                        invoiceNumber: record.legacyNumber || '',
+                        invoiceIssued: !!record.legacyNumber,
+                        invoiceIssuedAt: null,
                     },
+                    issuable: !blocked,
+                    blockedReason: blocked,
                 });
             }
 
-            return NextResponse.json({ success: true, data: invoiceData });
+            if (blocked) {
+                return NextResponse.json({ success: false, error: blocked }, { status: 409 });
+            }
+
+            stored = await issueInvoice(orderId, draft, auth.email || auth.uid || 'unknown', record.legacyNumber, record.reservedDate);
         }
 
-        // No type specified: return the combined invoice (legacy behavior)
-        const invoiceData = await buildInvoiceData(orderId);
+        const renderData = storedInvoiceToRenderData(stored);
 
         if (format === 'pdf') {
-            const pdfBuffer = generateInvoicePDF(invoiceData);
-
+            const pdfBuffer = generateInvoicePDF(renderData);
+            const safeNumber = stored.invoiceNumber.replace(/\//g, '-');
             return new Response(new Uint8Array(pdfBuffer), {
                 status: 200,
                 headers: {
                     'Content-Type': 'application/pdf',
-                    'Content-Disposition': `attachment; filename="Invoice-${invoiceData.invoiceNumber}.pdf"`,
+                    'Content-Disposition': `attachment; filename="Invoice-${safeNumber}.pdf"`,
                     'Content-Length': pdfBuffer.length.toString(),
                 },
             });
         }
 
-        return NextResponse.json({
-            success: true,
-            data: invoiceData,
-        });
+        return NextResponse.json({ success: true, data: renderData, issuable: true, blockedReason: null });
     } catch (error: any) {
         console.error('Invoice generation error:', error);
         const message = error?.message || 'Failed to generate invoice';
         const status = message === 'Order not found' ? 404 : 500;
-        return NextResponse.json(
-            { success: false, error: message },
-            { status }
-        );
+        return NextResponse.json({ success: false, error: message }, { status });
     }
 }
 
-// ── Helpers ──
 
-function roundTo2(n: number): number {
-    return Math.round(n * 100) / 100;
-}
-
-function formatDate(date: Date): string {
-    return date.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-    });
-}
-
-function formatTime(date: Date): string {
-    return date.toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-    });
-}
-
-
-
-
-
-
-
-
-
-
-
-
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

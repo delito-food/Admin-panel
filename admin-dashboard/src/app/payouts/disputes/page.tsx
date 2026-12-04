@@ -135,15 +135,15 @@ export default function PayoutDisputesPage() {
                                 <tr key={d.disputeId}>
                                     <td style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                                         {d.recipientType === 'vendor'
-                                            ? <Store size={14} color="#F4511E" />
+                                            ? <Store size={14} color="#187427" />
                                             : <Bike size={14} color="#8B5CF6" />}
                                         {d.recipientName || d.recipientId.slice(-8)}
                                     </td>
                                     <td>
                                         <span style={{
                                             padding: '2px 8px', borderRadius: 100, fontSize: '0.7rem', fontWeight: 600,
-                                            background: d.recipientType === 'vendor' ? 'rgba(244,81,30,0.1)' : 'rgba(139,92,246,0.1)',
-                                            color: d.recipientType === 'vendor' ? '#F4511E' : '#8B5CF6'
+                                            background: d.recipientType === 'vendor' ? 'rgba(24,116,39,0.1)' : 'rgba(139,92,246,0.1)',
+                                            color: d.recipientType === 'vendor' ? '#187427' : '#8B5CF6'
                                         }}>
                                             {d.recipientType === 'vendor' ? 'Vendor' : 'Delivery'}
                                         </span>
@@ -210,7 +210,7 @@ export default function PayoutDisputesPage() {
                         {/* Dispute info */}
                         <div style={{ padding: 14, borderRadius: 12, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', marginBottom: 16 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                                {selected.recipientType === 'vendor' ? <Store size={16} color="#F4511E" /> : <Bike size={16} color="#8B5CF6" />}
+                                {selected.recipientType === 'vendor' ? <Store size={16} color="#187427" /> : <Bike size={16} color="#8B5CF6" />}
                                 <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{selected.recipientName || selected.recipientId}</span>
                                 {selected.amount > 0 && (
                                     <span style={{ marginLeft: 'auto', fontWeight: 700, color: 'var(--primary)' }}>

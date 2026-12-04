@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Save, DollarSign, Truck, Package, Settings as SettingsIcon, Bell, Shield, Database, Loader2, CheckCircle, MapPin } from 'lucide-react';
+import { LoginActivity } from '@/components/LoginActivity';
 
 const fld: React.CSSProperties = { width: '100%', padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--foreground)', fontSize: '0.85rem', outline: 'none' };
 
@@ -12,6 +13,14 @@ export default function SettingsPage() {
     const [activeTab, setActiveTab] = useState<TabId>('platform');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+
+    // Deep link: /settings?tab=security opens Login activity directly
+    useEffect(() => {
+        const tab = new URLSearchParams(window.location.search).get('tab');
+        if (tab === 'platform' || tab === 'notifications' || tab === 'security' || tab === 'database') {
+            setActiveTab(tab);
+        }
+    }, []);
 
     const [platformSettings, setPlatformSettings] = useState({
         platformCommission: 15, minOrderAmount: 100, deliveryFeeDistance: 5,
@@ -34,11 +43,11 @@ export default function SettingsPage() {
     const tabs: { id: TabId; label: string; icon: React.ElementType }[] = [
         { id: 'platform', label: 'Platform', icon: SettingsIcon },
         { id: 'notifications', label: 'Notifications', icon: Bell },
-        { id: 'security', label: 'Security', icon: Shield },
+        { id: 'security', label: 'Security & Logins', icon: Shield },
         { id: 'database', label: 'Database', icon: Database },
     ];
 
-    const tabColors: Record<TabId, string> = { platform: '#F4511E', notifications: '#FF9904', security: '#10B981', database: '#EF4444' };
+    const tabColors: Record<TabId, string> = { platform: '#187427', notifications: '#FF9904', security: '#10B981', database: '#EF4444' };
 
     return (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }} style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 20 }}>
@@ -48,7 +57,7 @@ export default function SettingsPage() {
                 <p style={{ fontSize: '0.875rem', color: 'var(--foreground-secondary)', marginTop: 4 }}>Configure platform settings and preferences</p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20 }}>
                 {/* Sidebar */}
                 <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} className="glass-card" style={{ padding: 8, alignSelf: 'start' }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -82,13 +91,13 @@ export default function SettingsPage() {
                                 <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0 }}>
                                     {activeTab === 'platform' && 'Platform Settings'}
                                     {activeTab === 'notifications' && 'Notification Settings'}
-                                    {activeTab === 'security' && 'Security Settings'}
+                                    {activeTab === 'security' && 'Login Activity'}
                                     {activeTab === 'database' && 'Database Settings'}
                                 </h2>
                                 <p style={{ fontSize: '0.78rem', color: 'var(--foreground-secondary)', marginTop: 2 }}>
                                     {activeTab === 'platform' && 'Configure commission rates, delivery fees, and order limits'}
                                     {activeTab === 'notifications' && 'Configure alerts and email preferences'}
-                                    {activeTab === 'security' && 'Manage access and authentication settings'}
+                                    {activeTab === 'security' && 'Where your account is signed in — sign out any device'}
                                     {activeTab === 'database' && 'Firebase configuration and data management'}
                                 </p>
                             </div>
@@ -98,7 +107,7 @@ export default function SettingsPage() {
                         {activeTab === 'platform' && (
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
                                 {[
-                                    { key: 'platformCommission', label: 'Platform Commission (%)', desc: 'Commission charged on each order', icon: DollarSign, color: '#F4511E', val: platformSettings.platformCommission },
+                                    { key: 'platformCommission', label: 'Platform Commission (%)', desc: 'Commission charged on each order', icon: DollarSign, color: '#187427', val: platformSettings.platformCommission },
                                     { key: 'minOrderAmount', label: 'Minimum Order Amount (₹)', desc: 'Minimum cart value before checkout', icon: Package, color: '#F59E0B', val: platformSettings.minOrderAmount },
                                     { key: 'deliveryFeeAmount', label: 'Base Delivery Fee (₹)', desc: 'Base delivery charge per order', icon: Truck, color: '#10B981', val: platformSettings.deliveryFeeAmount },
                                     { key: 'freeDeliveryThreshold', label: 'Free Delivery Threshold (₹)', desc: 'Orders above this get free delivery', icon: Truck, color: '#3B82F6', val: platformSettings.freeDeliveryThreshold },
@@ -138,8 +147,8 @@ export default function SettingsPage() {
                                     return (
                                         <div key={item.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)', transition: 'all 0.2s' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                                <div style={{ width: 36, height: 36, borderRadius: 10, background: checked ? 'rgba(244,81,30,0.1)' : 'var(--surface-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.25s' }}>
-                                                    <item.icon size={17} color={checked ? '#F4511E' : 'var(--foreground-secondary)'} />
+                                                <div style={{ width: 36, height: 36, borderRadius: 10, background: checked ? 'rgba(24,116,39,0.1)' : 'var(--surface-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.25s' }}>
+                                                    <item.icon size={17} color={checked ? '#187427' : 'var(--foreground-secondary)'} />
                                                 </div>
                                                 <div>
                                                     <p style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--foreground)' }}>{item.label}</p>
@@ -163,15 +172,7 @@ export default function SettingsPage() {
                         )}
 
                         {/* Security Tab */}
-                        {activeTab === 'security' && (
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '40px 0', gap: 12 }}>
-                                <div style={{ width: 60, height: 60, borderRadius: 16, background: 'rgba(16,185,129,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <Shield size={28} color="#10B981" />
-                                </div>
-                                <p style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--foreground)' }}>Coming Soon</p>
-                                <p style={{ fontSize: '0.82rem', color: 'var(--foreground-secondary)', textAlign: 'center' }}>Two-factor authentication, session management, and more</p>
-                            </div>
-                        )}
+                        {activeTab === 'security' && <LoginActivity />}
 
                         {/* Database Tab */}
                         {activeTab === 'database' && (
@@ -184,7 +185,8 @@ export default function SettingsPage() {
                             </div>
                         )}
 
-                        {/* Save Button */}
+                        {/* Save Button (Login activity acts immediately, so none there) */}
+                        {activeTab !== 'security' && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 28, paddingTop: 20, borderTop: '1px solid var(--border)' }}>
                             <AnimatePresence>
                                 {saved && (
@@ -200,6 +202,7 @@ export default function SettingsPage() {
                                 {saving ? <><Loader2 size={16} className="animate-spin" /> Saving...</> : <><Save size={16} /> Save Changes</>}
                             </button>
                         </div>
+                        )}
                     </motion.div>
                 </AnimatePresence>
             </div>

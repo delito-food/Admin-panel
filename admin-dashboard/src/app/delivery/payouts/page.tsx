@@ -78,7 +78,7 @@ function StatCard({ title, value, icon: Icon, color = 'primary' }: {
     color?: 'primary' | 'success' | 'warning' | 'error';
 }) {
     const colorMap = {
-        primary: { bg: 'rgba(244, 81, 30, 0.15)', text: '#F4511E' },
+        primary: { bg: 'rgba(24,116,39, 0.15)', text: '#187427' },
         success: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981' },
         warning: { bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B' },
         error: { bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444' },
@@ -473,14 +473,14 @@ export default function DeliveryPayoutsPage() {
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                                     <div style={{
                                                         width: 36, height: 36, borderRadius: 10,
-                                                        background: 'rgba(244,81,30,0.1)',
+                                                        background: 'rgba(24,116,39,0.1)',
                                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                                                         overflow: 'hidden', flexShrink: 0
                                                     }}>
                                                         {partner.profilePhotoUrl ? (
                                                             <img src={partner.profilePhotoUrl} alt={partner.fullName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                                         ) : (
-                                                            <Bike size={16} color="#F4511E" />
+                                                            <Bike size={16} color="#187427" />
                                                         )}
                                                     </div>
                                                     <div>
@@ -496,7 +496,7 @@ export default function DeliveryPayoutsPage() {
                                                     <Gift size={13} /> {formatCurrency(partner.tips || 0)}
                                                 </span>
                                             </td>
-                                            <td style={{ textAlign: 'right', fontWeight: 600, color: '#F4511E' }}>{formatCurrency(partner.totalEarnings || 0)}</td>
+                                            <td style={{ textAlign: 'right', fontWeight: 600, color: '#187427' }}>{formatCurrency(partner.totalEarnings || 0)}</td>
                                             <td style={{ textAlign: 'right', color: '#10B981' }}>{formatCurrency(partner.paidAmount || 0)}</td>
                                             <td style={{ textAlign: 'right' }}>
                                                 {(() => {
@@ -689,14 +689,14 @@ export default function DeliveryPayoutsPage() {
                             }}>
                                 <div style={{
                                     width: 40, height: 40, borderRadius: 10,
-                                    background: 'rgba(244,81,30,0.1)',
+                                    background: 'rgba(24,116,39,0.1)',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     overflow: 'hidden', flexShrink: 0,
                                 }}>
                                     {showPayoutModal.profilePhotoUrl ? (
                                         <img src={showPayoutModal.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                     ) : (
-                                        <Bike size={18} color="#F4511E" />
+                                        <Bike size={18} color="#187427" />
                                     )}
                                 </div>
                                 <div>

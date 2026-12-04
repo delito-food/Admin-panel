@@ -1,145 +1,208 @@
 import { NextResponse } from 'next/server';
-import { db, collections, cachedCollection } from '@/lib/firebase-admin';
+import { Timestamp } from 'firebase-admin/firestore';
+import { db, collections, cachedCount, cachedQuery } from '@/lib/firebase-admin';
+import { withAdmin } from '@/lib/api-guard';
+import { isAwaitingReview } from '@/lib/verification-state';
 
-// Returns real-time notification items by querying Firestore for:
-//  • New / unverified vendors
-//  • Unverified delivery partners
-//  • Recent new orders (last 2 hours)
-//  • Any docs in the native `notifications` collection
-export async function GET() {
-    try {
-        const items: {
-            id: string;
-            type: 'vendor' | 'delivery' | 'order' | 'menu';
-            title: string;
-            message: string;
-            time: string;
-            createdAt: string;
-            read: boolean;
-        }[] = [];
+/**
+ * The admin bell: things an admin needs to act on right now.
+ *
+ *   • restaurants whose documents are waiting for review
+ *   • riders whose documents are waiting for review
+ *   • menu items waiting for review
+ *   • new orders still waiting for the restaurant (last 4 hours)
+ *
+ * It no longer reads the Firestore `notifications` collection. That collection
+ * is the in-app inbox for restaurants and riders (payout initiated / received,
+ * dispute resolved — see api/payouts, api/payout-disputes, webhooks/razorpay),
+ * so admins were being shown other people's "₹… has been credited to your
+ * account" messages, always as unread (those docs use `isRead`, not `read`).
+ *
+ * `time` is no longer sent: the panel works it out from `createdAt` so it
+ * stays right between refreshes.
+ *
+ * ── Cost ──
+ * Every open admin tab polls this every 2 minutes, on every page, so it is the
+ * most-called route in the panel. It used to download the WHOLE orders,
+ * vendors and delivery-partner collections on each poll (the orders cache
+ * only lives 30 s) just to pick out a handful of rows — Firestore decoding of
+ * the full order register is CPU work that grows with every order taken.
+ * Now it asks Firestore only for what it shows (orders from the last 4 hours,
+ * unverified partners, a menu count) and every tab shares one result per
+ * minute.
+ */
 
-        const now = Date.now();
+type AdminNotification = {
+    id: string;
+    type: 'vendor' | 'delivery' | 'order' | 'menu';
+    title: string;
+    message: string;
+    /** ISO time the thing happened, or '' when the record has no date. */
+    createdAt: string;
+    /** Where clicking the notification goes. */
+    href: string;
+    read: boolean;
+};
 
-        const relativeTime = (isoStr: string | null): string => {
-            if (!isoStr) return 'recently';
-            const diff = Math.floor((now - new Date(isoStr).getTime()) / 1000);
-            if (diff < 60) return `${diff}s ago`;
-            if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-            if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-            return `${Math.floor(diff / 86400)}d ago`;
-        };
+const MAX_PER_KIND = 10;
+const RECENT_ORDER_WINDOW_MS = 4 * 60 * 60 * 1000;
+/** One feed is built per minute per server instance and shared by every tab. */
+const FEED_TTL_MS = 60_000;
 
-        const tsToIso = (v: any): string | null => {
-            if (!v) return null;
-            if (v?.toDate) return v.toDate().toISOString();
-            if (v?._seconds) return new Date(v._seconds * 1000).toISOString();
-            const d = new Date(v);
-            return isNaN(d.getTime()) ? null : d.toISOString();
-        };
+type Doc = { id: string; [key: string]: unknown };
 
-        // ── 1. Unverified vendors (use cached collection) ──
-        try {
-            const allVendors = await cachedCollection(collections.vendors);
-            allVendors
-                .filter(d => d.isVerified === false)
-                .slice(0, 10)
-                .forEach(d => {
-                    const at = tsToIso(d.createdAt);
-                    items.push({
-                        id: `vendor-${d.id}`,
-                        type: 'vendor',
-                        title: '🏪 New Vendor Registration',
-                        message: `${d.shopName || d.fullName || 'A vendor'} has requested verification`,
-                        time: relativeTime(at),
-                        createdAt: at || new Date().toISOString(),
-                        read: false,
-                    });
-                });
-        } catch (e) { console.error('Vendor notification fetch error:', e); }
+const tsToIso = (v: unknown): string => {
+    if (!v) return '';
+    const t = v as { toDate?: () => Date; _seconds?: number };
+    if (typeof t.toDate === 'function') return t.toDate().toISOString();
+    if (t._seconds !== undefined) return new Date(t._seconds * 1000).toISOString();
+    const d = new Date(v as string | number);
+    return isNaN(d.getTime()) ? '' : d.toISOString();
+};
 
-        // ── 2. Unverified delivery partners (use cached collection) ──
-        try {
-            const allDp = await cachedCollection(collections.deliveryPersons);
-            allDp
-                .filter(d => d.isVerified === false)
-                .slice(0, 10)
-                .forEach(d => {
-                    const at = tsToIso(d.createdAt);
-                    items.push({
-                        id: `delivery-${d.id}`,
-                        type: 'delivery',
-                        title: '🚴 Delivery Partner Pending',
-                        message: `${d.fullName || d.name || 'A partner'} is awaiting verification`,
-                        time: relativeTime(at),
-                        createdAt: at || new Date().toISOString(),
-                        read: false,
-                    });
-                });
-        } catch (e) { console.error('Delivery notification fetch error:', e); }
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-        // ── 3. Recent orders (last 4 hours) — use cached orders, filter in JS ──
-        try {
-            const fourHoursAgo = new Date(now - 4 * 60 * 60 * 1000);
-            const allOrders = await cachedCollection(collections.orders);
+/** Pair each record with the time to sort and show it by. */
+const withTime = (d: Doc, ...fields: string[]) => ({
+    d,
+    at: fields.map(f => tsToIso(d[f])).find(Boolean) || '',
+});
 
-            // Sort by createdAt desc and take first 20 for notifications
-            const recentOrders = allOrders
-                .map(d => {
-                    const o = d as any;
-                    return { ...o, _at: tsToIso(d.createdAt) as string | null };
-                })
-                .filter((d: any) => {
-                    if (!d._at) return false;
-                    if (new Date(d._at) < fourHoursAgo) return false;
-                    const status = String(d.status || '').toLowerCase();
-                    return status === 'pending' || status === 'placed';
-                })
-                .sort((a: any, b: any) => (b._at || '').localeCompare(a._at || ''))
-                .slice(0, 20);
+/** Newest first; records with no date go last. */
+const byNewest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
 
-            recentOrders.forEach((d: any) => {
-                    items.push({
-                        id: `order-${d.id}`,
-                        type: 'order',
-                        title: '🛒 New Order Placed',
-                        message: `${d.customerName || 'Customer'} ordered from ${d.vendorName || 'a restaurant'} • ₹${(Number(d.total) || 0).toLocaleString('en-IN')}`,
-                        time: relativeTime(d._at),
-                        createdAt: d._at!,
-                        read: false,
-                    });
-                });
-        } catch (e) {
-            console.error('Orders notification fetch error:', e);
-        }
+const toDocs = (snap: FirebaseFirestore.QuerySnapshot): Doc[] =>
+    snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-        // ── 4. Native notifications collection ───────────────────────────────
-        try {
-            const notifSnap = await db.collection(collections.notifications)
-                .orderBy('createdAt', 'desc')
-                .limit(10)
-                .get();
+async function buildFeed(): Promise<AdminNotification[]> {
+    const items: AdminNotification[] = [];
+    const now = Date.now();
 
-            notifSnap.docs.forEach(doc => {
-                const d = doc.data();
-                const at = tsToIso(d.createdAt);
+    // Small, targeted reads in parallel — never a whole collection.
+    const [vendorsRes, ridersRes, menuRes, ordersRes] = await Promise.allSettled([
+        db.collection(collections.vendors).where('isVerified', '==', false).get().then(toDocs),
+        db.collection(collections.deliveryPersons).where('isVerified', '==', false).get().then(toDocs),
+        // Aggregation count, cached with the menu-items TTL (5 min)
+        cachedCount(collections.menuItems, [{ field: 'isVerified', operator: '==', value: false }]),
+        db.collection(collections.orders)
+            .where('createdAt', '>=', Timestamp.fromMillis(now - RECENT_ORDER_WINDOW_MS))
+            .get()
+            .then(toDocs),
+    ]);
+
+    // Firestore unreachable: fail, so the cache keeps serving the last good feed
+    // instead of caching an empty one for a minute.
+    const results = [vendorsRes, ridersRes, menuRes, ordersRes];
+    if (results.every(r => r.status === 'rejected')) {
+        throw (results[0] as PromiseRejectedResult).reason;
+    }
+
+    // ── 1. Restaurants waiting for document review ──
+    if (vendorsRes.status === 'fulfilled') {
+        vendorsRes.value
+            .filter(isAwaitingReview)
+            // updatedAt moves when they (re)submit documents
+            .map(d => withTime(d, 'updatedAt', 'createdAt'))
+            .sort(byNewest)
+            .slice(0, MAX_PER_KIND)
+            .forEach(({ d, at }) => {
                 items.push({
-                    id: `notif-${doc.id}`,
-                    type: (d.type as any) || 'order',
-                    title: d.title || 'Notification',
-                    message: d.message || d.body || '',
-                    time: relativeTime(at),
-                    createdAt: at || new Date().toISOString(),
-                    read: d.read ?? false,
+                    id: `vendor-${d.id}`,
+                    type: 'vendor',
+                    title: 'Restaurant awaiting verification',
+                    message: `${str(d.shopName) || str(d.fullName) || 'A restaurant'} submitted documents for review`,
+                    createdAt: at,
+                    href: '/verification/vendors',
+                    read: false,
                 });
             });
-        } catch { /* skip */ }
+    } else {
+        console.error('Vendor notification fetch error:', vendorsRes.reason);
+    }
 
-        // Sort all items newest first
-        items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    // ── 2. Riders waiting for document review ──
+    if (ridersRes.status === 'fulfilled') {
+        ridersRes.value
+            .filter(isAwaitingReview)
+            .map(d => withTime(d, 'updatedAt', 'createdAt'))
+            .sort(byNewest)
+            .slice(0, MAX_PER_KIND)
+            .forEach(({ d, at }) => {
+                items.push({
+                    id: `delivery-${d.id}`,
+                    type: 'delivery',
+                    title: 'Rider awaiting verification',
+                    message: `${str(d.fullName) || str(d.name) || 'A delivery partner'} submitted documents for review`,
+                    createdAt: at,
+                    href: '/verification/delivery',
+                    read: false,
+                });
+            });
+    } else {
+        console.error('Delivery notification fetch error:', ridersRes.reason);
+    }
 
-        return NextResponse.json({ success: true, data: items });
+    // ── 3. Menu items waiting for review (one summary line) ──
+    if (menuRes.status === 'fulfilled') {
+        const pendingMenuItems = menuRes.value;
+        if (pendingMenuItems > 0) {
+            items.push({
+                // The count is part of the id, so a new batch shows as unread again
+                id: `menu-pending-${pendingMenuItems}`,
+                type: 'menu',
+                title: 'Menu items awaiting review',
+                message: `${pendingMenuItems} menu item${pendingMenuItems === 1 ? '' : 's'} waiting for approval`,
+                createdAt: '',
+                href: '/verification/menu',
+                read: false,
+            });
+        }
+    } else {
+        console.error('Menu notification fetch error:', menuRes.reason);
+    }
+
+    // ── 4. New orders still waiting for the restaurant (last 4 hours) ──
+    if (ordersRes.status === 'fulfilled') {
+        ordersRes.value
+            .map(d => withTime(d, 'createdAt'))
+            .filter(({ d }) => {
+                const status = String(d.status || '').trim().toLowerCase();
+                return status === 'pending' || status === 'placed';
+            })
+            .sort(byNewest)
+            .slice(0, 20)
+            .forEach(({ d, at }) => {
+                items.push({
+                    id: `order-${d.id}`,
+                    type: 'order',
+                    title: 'New order waiting for restaurant',
+                    message: `${str(d.customerName) || 'A customer'} ordered from ${str(d.vendorName) || 'a restaurant'} · ₹${(Number(d.total) || 0).toLocaleString('en-IN')}`,
+                    createdAt: at,
+                    href: `/orders/${encodeURIComponent(d.id)}`,
+                    read: false,
+                });
+            });
+    } else {
+        console.error('Orders notification fetch error:', ordersRes.reason);
+    }
+
+    // Newest first; undated items (menu summary, old records) at the end
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return items;
+}
+
+async function handleGET() {
+    try {
+        // Same feed for every admin, so all open tabs share one build a minute
+        const data = await cachedQuery('notifications:feed', buildFeed, FEED_TTL_MS);
+        return NextResponse.json({ success: true, data });
     } catch (error) {
         console.error('Notifications fetch error:', error);
         return NextResponse.json({ success: false, error: 'Failed to fetch notifications' }, { status: 500 });
     }
 }
+
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

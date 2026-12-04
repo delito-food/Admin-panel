@@ -71,7 +71,7 @@ function StatCard({ title, value, icon: Icon, color = 'primary' }: {
     color?: 'primary' | 'success' | 'warning' | 'error';
 }) {
     const colorMap = {
-        primary: { bg: 'rgba(244, 81, 30, 0.15)', text: '#F4511E' },
+        primary: { bg: 'rgba(24,116,39, 0.15)', text: '#187427' },
         success: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981' },
         warning: { bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B' },
         error: { bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444' },
@@ -528,14 +528,14 @@ export default function VendorPayoutsPage() {
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                                     <div style={{
                                                         width: 36, height: 36, borderRadius: 10,
-                                                        background: 'rgba(244,81,30,0.1)',
+                                                        background: 'rgba(24,116,39,0.1)',
                                                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                                                         overflow: 'hidden', flexShrink: 0
                                                     }}>
                                                         {vendor.shopImageUrl ? (
                                                             <img src={vendor.shopImageUrl} alt={vendor.shopName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                                         ) : (
-                                                            <Store size={16} color="#F4511E" />
+                                                            <Store size={16} color="#187427" />
                                                         )}
                                                     </div>
                                                     <div>
@@ -743,14 +743,14 @@ export default function VendorPayoutsPage() {
                             }}>
                                 <div style={{
                                     width: 40, height: 40, borderRadius: 10,
-                                    background: 'rgba(244,81,30,0.1)',
+                                    background: 'rgba(24,116,39,0.1)',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     overflow: 'hidden', flexShrink: 0,
                                 }}>
                                     {showPayoutModal.shopImageUrl ? (
                                         <img src={showPayoutModal.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                     ) : (
-                                        <Store size={18} color="#F4511E" />
+                                        <Store size={18} color="#187427" />
                                     )}
                                 </div>
                                 <div>

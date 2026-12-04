@@ -493,12 +493,12 @@ export default function DeliveryVerificationPage() {
                                                         <div style={{
                                                             maxWidth: '75%', padding: '10px 14px', borderRadius: 14,
                                                             background: msg.sender === 'admin'
-                                                                ? 'linear-gradient(135deg, rgba(244,81,30,0.12), rgba(244,81,30,0.06))'
+                                                                ? 'linear-gradient(135deg, rgba(24,116,39,0.12), rgba(24,116,39,0.06))'
                                                                 : 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(99,102,241,0.06))',
-                                                            border: `1px solid ${msg.sender === 'admin' ? 'rgba(244,81,30,0.2)' : 'rgba(99,102,241,0.2)'}`,
+                                                            border: `1px solid ${msg.sender === 'admin' ? 'rgba(24,116,39,0.2)' : 'rgba(99,102,241,0.2)'}`,
                                                         }}>
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: msg.sender === 'admin' ? '#F4511E' : '#6366F1' }}>
+                                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: msg.sender === 'admin' ? '#187427' : '#6366F1' }}>
                                                                     {msg.sender === 'admin' ? '👨‍💼 Admin' : `🚴 ${msg.senderName || 'Partner'}`}
                                                                 </span>
                                                                 {msg.documentKey && (

@@ -12,8 +12,10 @@ import {
     ResponsiveContainer, Legend, PieChart, Pie, Cell
 } from 'recharts';
 import { useApi } from '@/hooks/useApi';
+import { downloadAuthenticatedFile } from '@/lib/api-client';
 
 interface RefundEntry {
+    invoiceNumber?: string;
     orderId: string;
     vendorId: string;
     vendorName: string;
@@ -61,7 +63,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = 'primary' }: {
     icon: React.ElementType; color?: 'primary' | 'success' | 'warning' | 'error';
 }) {
     const colorMap = {
-        primary: { bg: 'rgba(244, 81, 30, 0.15)', text: '#F4511E' },
+        primary: { bg: 'rgba(24,116,39, 0.15)', text: '#187427' },
         success: { bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981' },
         warning: { bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B' },
         error: { bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444' },
@@ -82,7 +84,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color = 'primary' }: {
     );
 }
 
-const COLORS = ['#F4511E', '#FF9904', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444'];
+const COLORS = ['#187427', '#FF9904', '#3B82F6', '#F59E0B', '#8B5CF6', '#EF4444'];
 
 const tooltipStyle = {
     backgroundColor: 'var(--surface)',
@@ -164,25 +166,19 @@ export default function RefundReportPage() {
         ].filter(d => d.value > 0);
     }, [data]);
 
-    const downloadCSV = () => {
-        if (!data?.entries) return;
-        const headers = ['Order ID', 'Customer', 'Vendor', 'Order Date', 'Refund Date', 'Order Total', 'Refund Amount', 'Payment Mode', 'Cancelled By', 'Cancellation Reason', 'Refund Status'];
-        const rows = data.entries.map(e => [
-            e.orderId, e.customerName, e.vendorName,
-            formatDate(e.orderDate), formatDate(e.refundDate),
-            e.orderTotal.toFixed(2), e.refundAmount.toFixed(2),
-            e.paymentMode, e.cancelledBy,
-            `"${(e.cancellationReason || '').replace(/"/g, "'")}"`,
-            e.refundStatus,
-        ]);
-        const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `refund-report-${new Date().toISOString().split('T')[0]}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+    const downloadCSV = async () => {
+        const params = new URLSearchParams();
+        if (appliedStart) params.set('startDate', appliedStart);
+        if (appliedEnd) params.set('endDate', appliedEnd);
+        params.set('format', 'xlsx');
+        try {
+            await downloadAuthenticatedFile(
+                `/api/reports/refunds?${params.toString()}`,
+                `Refunds_${new Date().toISOString().split('T')[0]}.xlsx`
+            );
+        } catch (err) {
+            alert(err instanceof Error ? err.message : 'Export failed');
+        }
     };
 
     const getStatusBadge = (status: string) => {
@@ -226,7 +222,7 @@ export default function RefundReportPage() {
                             onClick={() => setShowDateFilter(v => !v)}
                             style={{
                                 display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10,
-                                background: isFiltered ? 'rgba(244,81,30,0.12)' : 'var(--surface)',
+                                background: isFiltered ? 'rgba(24,116,39,0.12)' : 'var(--surface)',
                                 color: isFiltered ? 'var(--primary)' : 'var(--foreground)',
                                 border: `1px solid ${isFiltered ? 'var(--primary)' : 'var(--border)'}`,
                                 cursor: 'pointer', fontWeight: 500, fontSize: '0.875rem'
@@ -283,8 +279,8 @@ export default function RefundReportPage() {
                                     ].map(p => (
                                         <button key={p.label} onClick={p.fn} style={{
                                             padding: '4px 10px', borderRadius: 6, fontSize: '0.75rem',
-                                            background: 'rgba(244,81,30,0.08)', color: 'var(--primary)',
-                                            border: '1px solid rgba(244,81,30,0.2)', cursor: 'pointer', fontWeight: 500
+                                            background: 'rgba(24,116,39,0.08)', color: 'var(--primary)',
+                                            border: '1px solid rgba(24,116,39,0.2)', cursor: 'pointer', fontWeight: 500
                                         }}>{p.label}</button>
                                     ))}
                                 </div>
@@ -298,7 +294,7 @@ export default function RefundReportPage() {
                     </div>
 
                     <button onClick={downloadCSV} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, background: 'var(--surface)', color: 'var(--foreground)', border: '1px solid var(--border)', cursor: 'pointer', fontWeight: 500, fontSize: '0.875rem' }}>
-                        <Download size={16} /> Export CSV
+                        <Download size={16} /> Export Excel
                     </button>
                     <button onClick={handleRefresh} disabled={refreshing} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 10, background: 'var(--primary)', color: 'white', border: 'none', cursor: refreshing ? 'not-allowed' : 'pointer', opacity: refreshing ? 0.6 : 1, fontWeight: 500, fontSize: '0.875rem' }}>
                         <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
@@ -355,7 +351,7 @@ export default function RefundReportPage() {
                                         <Tooltip contentStyle={tooltipStyle} />
                                         <Legend />
                                         <Bar yAxisId="left" dataKey="count" name="Cancellations" fill="#EF4444" radius={[4, 4, 0, 0]} />
-                                        <Bar yAxisId="right" dataKey="amount" name="Refund (₹)" fill="#F4511E" radius={[4, 4, 0, 0]} />
+                                        <Bar yAxisId="right" dataKey="amount" name="Refund (₹)" fill="#187427" radius={[4, 4, 0, 0]} />
                                     </BarChart>
                                 </ResponsiveContainer>
                             </div>

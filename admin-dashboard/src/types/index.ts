@@ -165,6 +165,12 @@ export interface OrderItem {
   specialInstructions: string;
 }
 
+/**
+ * Raw orders.status values as the apps write them. For anything shown to a
+ * person, derive the real stage with src/lib/order-stage.ts instead — the vendor
+ * app writes Accepted/Prepared (never Preparing), and "Sent for delivery" means
+ * the rider search started, not that the food left.
+ */
 export type OrderStatus =
   | 'Pending'
   | 'Accepted'
@@ -174,7 +180,10 @@ export type OrderStatus =
   | 'Picked Up'
   | 'Sent for delivery'
   | 'Delivered'
-  | 'Cancelled';
+  | 'Cancelled'
+  | 'Cancelled by Admin'
+  | 'Not Responded'
+  | 'Expired';
 
 export interface SpecialOffer {
   offerId: string;
@@ -243,7 +252,10 @@ export interface DashboardStats {
     total: number;
     newThisMonth: number;
     activeThisMonth: number;
+    activeLast30Days?: number;
     retentionRate: number;
+    retentionBase?: number;
+    retainedCustomers?: number;
   };
   revenueTrend?: { date: string; revenue: number; orders: number; platformEarnings: number }[];
 }
@@ -316,6 +328,10 @@ export interface AdminMenuItem {
   discount: number;
   subCategoryName: string;
   tags: string[];
+  /** Admin "item mark": short note shown under the item name in the customer app (icon + text, no background). */
+  itemMark?: string;
+  /** Icon for the item mark — one of ITEM_MARK_ICONS keys (info, star, spicy, leaf, new, time). */
+  itemMarkIcon?: string;
   variants: MenuItemVariant[];
   addOns: MenuItemAddOn[];
   mealCombos: MealCombo[];

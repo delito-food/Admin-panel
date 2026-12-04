@@ -54,7 +54,7 @@ const fmtShort = (n: number) => {
 const pct = (part: number, total: number) => total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '0%';
 
 const COLORS = {
-    primary: '#F4511E',
+    primary: '#187427',
     success: '#10B981',
     warning: '#F59E0B',
     error: '#EF4444',

@@ -4,6 +4,7 @@
  */
 
 import { auth } from '@/lib/firebase';
+import { getSessionId, notifyIfSessionRevoked, SESSION_HEADER } from '@/lib/admin-session-client';
 
 export async function authenticatedFetch(
     url: string,
@@ -24,7 +25,57 @@ export async function authenticatedFetch(
         }
     }
 
+    const sessionId = getSessionId();
+    if (sessionId && !headers.has(SESSION_HEADER)) {
+        headers.set(SESSION_HEADER, sessionId);
+    }
+
     return fetch(url, { ...options, headers });
+}
+
+/**
+ * Download a file from an authenticated /api/* endpoint.
+ *
+ * IMPORTANT: never use window.open()/anchor navigation for /api/* downloads.
+ * A browser navigation cannot carry the Authorization header, so middleware.ts
+ * rejects it with "Unauthorized — missing authentication token". This helper
+ * fetches the file with the bearer token, then saves the resulting blob.
+ *
+ * The filename from the response's Content-Disposition header wins; otherwise
+ * `fallbackName` is used.
+ */
+export async function downloadAuthenticatedFile(
+    url: string,
+    fallbackName: string
+): Promise<void> {
+    const res = await authenticatedFetch(url);
+
+    if (!res.ok) {
+        let message = `Download failed (${res.status})`;
+        try {
+            const body = await res.json();
+            if (body?.error) message = body.error;
+        } catch {
+            // Response wasn't JSON — keep the generic message
+        }
+        throw new Error(message);
+    }
+
+    // Prefer the server-provided filename
+    let filename = fallbackName;
+    const disposition = res.headers.get('Content-Disposition');
+    const match = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+    if (match?.[1]) filename = decodeURIComponent(match[1]);
+
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(objectUrl);
 }
 
 /**
@@ -47,15 +98,26 @@ export function patchGlobalFetch() {
         // Only patch /api/* calls (our own backend)
         if (url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/')) {
             if (auth?.currentUser) {
+                let headers: Headers | null = null;
                 try {
                     const token = await auth.currentUser.getIdToken();
-                    const headers = new Headers(init?.headers);
+                    headers = new Headers(init?.headers);
                     if (!headers.has('Authorization')) {
                         headers.set('Authorization', `Bearer ${token}`);
                     }
-                    return originalFetch(input, { ...init, headers });
+                    // Which signed-in device this is, so the server can refuse
+                    // a device that was signed out from Login activity.
+                    const sessionId = getSessionId();
+                    if (sessionId && !headers.has(SESSION_HEADER)) {
+                        headers.set(SESSION_HEADER, sessionId);
+                    }
                 } catch {
-                    // Fall through to original fetch
+                    headers = null; // Fall through to original fetch
+                }
+                if (headers) {
+                    const res = await originalFetch(input, { ...init, headers });
+                    notifyIfSessionRevoked(res);
+                    return res;
                 }
             }
         }

@@ -99,7 +99,7 @@ export default function ReferralSettingsPage() {
             title: 'Referral Program',
             subtitle: 'Enable or disable the referral system',
             icon: Gift,
-            color: '#F4511E',
+            color: '#187427',
             fields: [
                 {
                     type: 'toggle' as const,
@@ -251,7 +251,7 @@ export default function ReferralSettingsPage() {
                         display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto',
                         padding: '12px 28px', borderRadius: 12, border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
                         background: 'var(--primary)', color: 'white', fontWeight: 700, fontSize: '0.9rem', opacity: saving ? 0.6 : 1,
-                        boxShadow: '0 4px 12px rgba(244,81,30,0.25)',
+                        boxShadow: '0 4px 12px rgba(24,116,39,0.25)',
                     }}
                 >
                     {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}

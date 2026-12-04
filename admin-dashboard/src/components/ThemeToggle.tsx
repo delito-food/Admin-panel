@@ -15,7 +15,7 @@ export function ThemeToggle() {
 
     if (!mounted) {
         return (
-            <div className="w-10 h-10 rounded-lg bg-[var(--surface-hover)]" />
+            <div className="topbar-icon-btn" aria-hidden />
         );
     }
 
@@ -24,9 +24,10 @@ export function ThemeToggle() {
     return (
         <motion.button
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
-            className="relative w-10 h-10 rounded-lg flex items-center justify-center bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] transition-colors"
-            whileTap={{ scale: 0.95 }}
-            aria-label="Toggle theme"
+            className="topbar-icon-btn"
+            whileTap={{ scale: 0.92 }}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Light mode' : 'Dark mode'}
         >
             <motion.div
                 initial={false}
@@ -34,9 +35,9 @@ export function ThemeToggle() {
                 transition={{ duration: 0.3, ease: 'easeInOut' }}
             >
                 {isDark ? (
-                    <Moon size={18} className="text-[var(--foreground)]" />
+                    <Moon size={18} />
                 ) : (
-                    <Sun size={18} className="text-[var(--foreground)]" />
+                    <Sun size={18} />
                 )}
             </motion.div>
         </motion.button>

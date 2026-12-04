@@ -23,7 +23,7 @@ const tt: React.CSSProperties = { background: 'var(--surface)', border: '1px sol
 const fld: React.CSSProperties = { width: '100%', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--foreground)', fontSize: '0.85rem', outline: 'none' };
 
 function StatCard({ title, value, icon: Icon, color, sub }: { title: string; value: string | number; icon: React.ElementType; color: string; sub?: string }) {
-    const colors: Record<string, string> = { primary: '#F4511E', success: '#10B981', warning: '#F59E0B', danger: '#EF4444' };
+    const colors: Record<string, string> = { primary: '#187427', success: '#10B981', warning: '#F59E0B', danger: '#EF4444' };
     const c = colors[color] || colors.primary;
     return (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 16 }}>
@@ -105,7 +105,7 @@ export default function VendorPerformancePage() {
                 {/* Top Vendors Chart */}
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 20 }}>
                     <h3 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <TrendingUp size={18} color="#F4511E" /> Top 10 Vendors by Revenue
+                        <TrendingUp size={18} color="#187427" /> Top 10 Vendors by Revenue
                     </h3>
                     <div style={{ height: 300 }}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -114,7 +114,7 @@ export default function VendorPerformancePage() {
                                 <XAxis type="number" tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} />
                                 <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} />
                                 <Tooltip formatter={(value) => formatCurrency(value as number)} contentStyle={tt} />
-                                <Bar dataKey="revenue" fill="#F4511E" radius={[0, 4, 4, 0]} />
+                                <Bar dataKey="revenue" fill="#187427" radius={[0, 4, 4, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -167,8 +167,8 @@ export default function VendorPerformancePage() {
                                 : filteredVendors.map(v => (
                                     <tr key={v.vendorId} onClick={() => setSelectedVendor(v)} style={{ cursor: 'pointer' }}>
                                         <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                                                {v.shopImageUrl ? <img src={v.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={16} color="#F4511E" />}
+                                            <div style={{ width: 36, height: 36, borderRadius: 8, background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                                {v.shopImageUrl ? <img src={v.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={16} color="#187427" />}
                                             </div>
                                             <div><p style={{ fontWeight: 600, fontSize: '0.85rem' }}>{v.shopName}</p><p style={{ fontSize: '0.7rem', color: 'var(--foreground-secondary)' }}>{v.city}</p></div>
                                         </div></td>
@@ -201,15 +201,15 @@ export default function VendorPerformancePage() {
                     <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={e => e.stopPropagation()} className="glass-card" style={{ padding: 24, maxWidth: 600, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
                         {/* Header */}
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
-                            <div style={{ width: 56, height: 56, borderRadius: 14, background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                                {selectedVendor.shopImageUrl ? <img src={selectedVendor.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={24} color="#F4511E" />}
+                            <div style={{ width: 56, height: 56, borderRadius: 14, background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                {selectedVendor.shopImageUrl ? <img src={selectedVendor.shopImageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Store size={24} color="#187427" />}
                             </div>
                             <div style={{ flex: 1 }}>
                                 <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>{selectedVendor.shopName}</h2>
                                 <p style={{ fontSize: '0.8rem', color: 'var(--foreground-secondary)', marginTop: 2 }}>{selectedVendor.city} • {selectedVendor.pincode}</p>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                                     {selectedVendor.cuisineTypes.map(c => (
-                                        <span key={c} style={{ padding: '2px 10px', borderRadius: 100, background: 'rgba(244,81,30,0.1)', color: '#F4511E', fontSize: '0.65rem', fontWeight: 600 }}>{c}</span>
+                                        <span key={c} style={{ padding: '2px 10px', borderRadius: 100, background: 'rgba(24,116,39,0.1)', color: '#187427', fontSize: '0.65rem', fontWeight: 600 }}>{c}</span>
                                     ))}
                                 </div>
                             </div>
@@ -217,7 +217,7 @@ export default function VendorPerformancePage() {
                         </div>
 
                         {/* Key Metrics */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 16 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 16 }}>
                             {[
                                 { label: 'Total Revenue', val: formatCurrency(selectedVendor.totalRevenue), c: '#10B981' },
                                 { label: 'Total Orders', val: selectedVendor.totalOrders, c: 'var(--foreground)' },
@@ -232,7 +232,7 @@ export default function VendorPerformancePage() {
                         </div>
 
                         {/* Order Breakdown */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 16 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, marginBottom: 16 }}>
                             {[
                                 { label: 'Completed', val: selectedVendor.completedOrders, bg: 'rgba(16,185,129,0.08)', bc: 'rgba(16,185,129,0.2)', c: '#10B981' },
                                 { label: 'Preparing', val: selectedVendor.preparingOrders, bg: 'rgba(245,158,11,0.08)', bc: 'rgba(245,158,11,0.2)', c: '#F59E0B' },

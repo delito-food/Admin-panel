@@ -17,6 +17,7 @@ import {
     Search,
 } from 'lucide-react';
 import { useApi } from '@/hooks/useApi';
+import { downloadAuthenticatedFile } from '@/lib/api-client';
 
 type Section = '194O' | '194C' | 'vendor-1pct';
 
@@ -51,11 +52,16 @@ export default function TDSReportPage() {
         setTimeout(() => setRefreshing(false), 500);
     };
 
-    const handleDownloadCSV = () => {
-        let url = `/api/reports/tds?section=${section}&format=csv`;
+    const handleDownloadCSV = async () => {
+        let url = `/api/reports/tds?section=${section}&format=xlsx`;
         if (dateFrom) url += `&from=${dateFrom}`;
         if (dateTo) url += `&to=${dateTo}`;
-        window.open(url, '_blank');
+        // /api/* needs a bearer token — a plain window.open() navigation cannot carry it
+        try {
+            await downloadAuthenticatedFile(url, `TDS_${section}_Report.xlsx`);
+        } catch (err) {
+            alert(err instanceof Error ? err.message : 'Excel download failed');
+        }
     };
 
     const handleDownloadPDF = async () => {
@@ -64,22 +70,13 @@ export default function TDSReportPage() {
             let url = `/api/reports/tds?section=${section}&format=pdf`;
             if (dateFrom) url += `&from=${dateFrom}`;
             if (dateTo) url += `&to=${dateTo}`;
-            const res = await fetch(url);
-            if (!res.ok) { alert('Failed to generate PDF'); return; }
-            const blob = await res.blob();
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `TDS_${section}_Report.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(a.href);
-        } catch { alert('PDF download failed'); }
+            await downloadAuthenticatedFile(url, `TDS_${section}_Report.pdf`);
+        } catch (err) { alert(err instanceof Error ? err.message : 'PDF download failed'); }
         finally { setDownloadingPDF(false); }
     };
 
     const sectionInfo: Record<Section, { label: string; desc: string; icon: React.ReactNode; color: string }> = {
-        '194O': { label: 'Section 194O', desc: 'TDS on e-commerce vendor payments (0.1% on gross sales)', icon: <Building2 size={20} />, color: '#F4511E' },
+        '194O': { label: 'Section 194O', desc: 'TDS on e-commerce vendor payments (0.1% on gross sales)', icon: <Building2 size={20} />, color: '#187427' },
         '194C': { label: 'Section 194C', desc: 'TDS on delivery partner payments (1% on contractor earnings)', icon: <Bike size={20} />, color: '#8B5CF6' },
         'vendor-1pct': { label: 'Vendor 1% TDS', desc: 'TDS 1% deducted from vendor payouts', icon: <TrendingDown size={20} />, color: '#F59E0B' },
     };
@@ -201,7 +198,7 @@ export default function TDSReportPage() {
                         </>
                     ) : (
                         <>
-                            <StatCard label="Vendors" value={filteredVendors.length} icon={<Building2 size={18} />} color="#F4511E" />
+                            <StatCard label="Vendors" value={filteredVendors.length} icon={<Building2 size={18} />} color="#187427" />
                             <StatCard label="Total Orders" value={fmt(totals.totalOrders)} icon={<FileText size={18} />} color="#3B82F6" />
                             <StatCard label="Gross Sales" value={`₹${fmt(totals.totalGrossSales)}`} icon={<IndianRupee size={18} />} color="#10B981" />
                             <StatCard label="Commission" value={`₹${fmt(totals.totalCommission)}`} icon={<TrendingDown size={18} />} color="#8B5CF6" />
@@ -271,7 +268,7 @@ export default function TDSReportPage() {
             )}
 
             {/* Info box */}
-            <div className="glass-card" style={{ padding: '14px 18px', marginTop: 16, background: 'rgba(244,81,30,0.04)', border: '1px solid rgba(244,81,30,0.12)' }}>
+            <div className="glass-card" style={{ padding: '14px 18px', marginTop: 16, background: 'rgba(24,116,39,0.04)', border: '1px solid rgba(24,116,39,0.12)' }}>
                 <p style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', marginBottom: 8 }}>ℹ️ About TDS Sections</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.75rem', color: 'var(--foreground-secondary)', lineHeight: 1.6 }}>
                     <p><strong>Section 194O:</strong> E-commerce operator must deduct TDS @0.1% on gross amount of sale of goods/services facilitated through the platform. Applicable on vendor payments.</p>

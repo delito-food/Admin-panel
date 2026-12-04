@@ -15,13 +15,13 @@ interface DeliveryTimeAnalysis { averageDeliveryTime: number; fastestDelivery: n
 interface CancellationAnalysis { totalCancellations: number; cancellationRate: number; cancellationsByReason: Array<{ reason: string; count: number; percentage: number; }>; cancellationsByVendor: Array<{ vendorId: string; vendorName: string; cancellations: number; totalOrders: number; cancellationRate: number; }>; cancellationsByHour: Array<{ hour: number; hourLabel: string; count: number; }>; cancellationTrend: Array<{ date: string; cancellations: number; totalOrders: number; rate: number; }>; }
 interface ReportsData { revenueByVendor: VendorRevenue[]; revenueByArea: AreaRevenue[]; peakHours: HourlyData[]; ordersByDayOfWeek: DayOfWeekData[]; customerRetention: CustomerRetention; deliveryTimeAnalysis: DeliveryTimeAnalysis; cancellationAnalysis: CancellationAnalysis; dateRange: { start: string; end: string; }; }
 
-const PIE_COLORS = ['#F4511E', '#FF9904', '#10B981', '#8B5CF6', '#EC4899'];
+const PIE_COLORS = ['#187427', '#FF9904', '#3B82F6', '#8B5CF6', '#EC4899'];
 const tt: React.CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, fontSize: '0.8rem' };
 
 type TabType = 'revenue' | 'peakHours' | 'retention' | 'delivery' | 'cancellations';
 
 function StatCard({ title, value, icon: Icon, color, sub }: { title: string; value: string | number; icon: React.ElementType; color: string; sub?: string }) {
-    const colors: Record<string, string> = { primary: '#F4511E', success: '#10B981', warning: '#F59E0B', danger: '#EF4444', accent: '#8B5CF6' };
+    const colors: Record<string, string> = { primary: '#187427', success: '#10B981', warning: '#F59E0B', danger: '#EF4444', accent: '#8B5CF6' };
     const c = colors[color] || colors.primary;
     return (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 16 }}>
@@ -43,7 +43,7 @@ function ChartCard({ title, icon: Icon, iconColor, children }: { title: string; 
     return (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 20 }}>
             <h3 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8, color: 'var(--foreground)' }}>
-                <Icon size={16} color={iconColor || '#F4511E'} /> {title}
+                <Icon size={16} color={iconColor || '#187427'} /> {title}
             </h3>
             {children}
         </motion.div>
@@ -158,7 +158,7 @@ function RevenueTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => stri
                                 <XAxis type="number" tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`} />
                                 <YAxis type="category" dataKey="vendorName" width={120} tick={{ fontSize: 11 }} />
                                 <Tooltip formatter={v => fmt(v as number)} contentStyle={tt} />
-                                <Bar dataKey="totalRevenue" fill="#F4511E" radius={[0, 4, 4, 0]} />
+                                <Bar dataKey="totalRevenue" fill="#187427" radius={[0, 4, 4, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -182,7 +182,7 @@ function RevenueTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => stri
                 {/* Vendor Details */}
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ overflow: 'hidden' }}>
                     <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-                        <h3 style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><Store size={16} color="#F4511E" /> Vendor Performance</h3>
+                        <h3 style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><Store size={16} color="#187427" /> Vendor Performance</h3>
                     </div>
                     <div style={{ overflowX: 'auto' }}>
                         <table className="table-premium"><thead><tr>
@@ -191,7 +191,7 @@ function RevenueTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => stri
                                 {data.revenueByVendor.slice(0, 10).map((v, i) => (
                                     <tr key={v.vendorId}>
                                         <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                            <span style={{ width: 22, height: 22, borderRadius: '50%', background: 'rgba(244,81,30,0.1)', color: '#F4511E', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, flexShrink: 0 }}>{i + 1}</span>
+                                            <span style={{ width: 22, height: 22, borderRadius: '50%', background: 'rgba(24,116,39,0.1)', color: '#187427', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, flexShrink: 0 }}>{i + 1}</span>
                                             <span style={{ fontWeight: 500, fontSize: '0.82rem' }}>{v.vendorName}</span>
                                         </div></td>
                                         <td style={{ textAlign: 'right', fontWeight: 600, color: '#10B981' }}>{fmt(v.totalRevenue)}</td>
@@ -249,12 +249,12 @@ function PeakHoursTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => st
                 <div style={{ height: 280 }}>
                     <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={data.peakHours}>
-                            <defs><linearGradient id="hourGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#F4511E" stopOpacity={0.3} /><stop offset="100%" stopColor="#F4511E" stopOpacity={0} /></linearGradient></defs>
+                            <defs><linearGradient id="hourGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#187427" stopOpacity={0.3} /><stop offset="100%" stopColor="#187427" stopOpacity={0} /></linearGradient></defs>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                             <XAxis dataKey="hourLabel" tick={{ fontSize: 10 }} interval={1} />
                             <YAxis />
                             <Tooltip contentStyle={tt} />
-                            <Area type="monotone" dataKey="orderCount" stroke="#F4511E" strokeWidth={2} fill="url(#hourGrad)" name="Orders" />
+                            <Area type="monotone" dataKey="orderCount" stroke="#187427" strokeWidth={2} fill="url(#hourGrad)" name="Orders" />
                         </AreaChart>
                     </ResponsiveContainer>
                 </div>
@@ -270,7 +270,7 @@ function PeakHoursTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => st
                             <YAxis yAxisId="right" orientation="right" tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`} />
                             <Tooltip contentStyle={tt} formatter={(v, name) => name === 'Revenue' ? fmt(v as number) : v} />
                             <Legend />
-                            <Bar yAxisId="left" dataKey="orderCount" name="Orders" fill="#F4511E" radius={[4, 4, 0, 0]} />
+                            <Bar yAxisId="left" dataKey="orderCount" name="Orders" fill="#187427" radius={[4, 4, 0, 0]} />
                             <Bar yAxisId="right" dataKey="revenue" name="Revenue" fill="#FF9904" radius={[4, 4, 0, 0]} />
                         </BarChart>
                     </ResponsiveContainer>
@@ -306,14 +306,14 @@ function RetentionTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => st
         { name: '1 Order', value: r.customersByOrderCount.oneOrder, color: '#EF4444' },
         { name: '2-5 Orders', value: r.customersByOrderCount.twoToFive, color: '#F59E0B' },
         { name: '6-10 Orders', value: r.customersByOrderCount.sixToTen, color: '#10B981' },
-        { name: '10+ Orders', value: r.customersByOrderCount.moreThanTen, color: '#F4511E' },
+        { name: '10+ Orders', value: r.customersByOrderCount.moreThanTen, color: '#187427' },
     ].filter(i => i.value > 0);
 
     const segments = [
         { label: 'One-time Buyers', count: r.customersByOrderCount.oneOrder, c: '#EF4444', bg: 'rgba(239,68,68,0.06)', bc: 'rgba(239,68,68,0.15)' },
         { label: 'Regular (2-5)', count: r.customersByOrderCount.twoToFive, c: '#F59E0B', bg: 'rgba(245,158,11,0.06)', bc: 'rgba(245,158,11,0.15)' },
         { label: 'Loyal (6-10)', count: r.customersByOrderCount.sixToTen, c: '#10B981', bg: 'rgba(16,185,129,0.06)', bc: 'rgba(16,185,129,0.15)' },
-        { label: 'VIP (10+)', count: r.customersByOrderCount.moreThanTen, c: '#F4511E', bg: 'rgba(244,81,30,0.06)', bc: 'rgba(244,81,30,0.15)' },
+        { label: 'VIP (10+)', count: r.customersByOrderCount.moreThanTen, c: '#187427', bg: 'rgba(24,116,39,0.06)', bc: 'rgba(24,116,39,0.15)' },
     ];
 
     return (
@@ -361,7 +361,7 @@ function RetentionTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => st
             {/* Top Customers */}
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ overflow: 'hidden' }}>
                 <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
-                    <h3 style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><Users size={16} color="#F4511E" /> Top Customers</h3>
+                    <h3 style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, margin: 0 }}><Users size={16} color="#187427" /> Top Customers</h3>
                 </div>
                 <div style={{ overflowX: 'auto' }}>
                     <table className="table-premium"><thead><tr>
@@ -369,7 +369,7 @@ function RetentionTab({ data, fmt }: { data: ReportsData; fmt: (n: number) => st
                     </tr></thead><tbody>
                             {r.topCustomers.map((c, i) => (
                                 <tr key={c.customerId}>
-                                    <td><span style={{ width: 22, height: 22, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, background: i < 3 ? '#F4511E' : 'var(--foreground-secondary)', color: 'white' }}>{i + 1}</span></td>
+                                    <td><span style={{ width: 22, height: 22, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 700, background: i < 3 ? '#187427' : 'var(--foreground-secondary)', color: 'white' }}>{i + 1}</span></td>
                                     <td style={{ fontWeight: 500 }}>{c.customerName}</td>
                                     <td style={{ textAlign: 'right' }}>{c.totalOrders}</td>
                                     <td style={{ textAlign: 'right', fontWeight: 600, color: '#10B981' }}>{fmt(c.totalSpent)}</td>
@@ -403,7 +403,7 @@ function DeliveryTab({ data }: { data: ReportsData }) {
                                 <XAxis dataKey="range" />
                                 <YAxis />
                                 <Tooltip contentStyle={tt} formatter={(v, name) => name === 'percentage' ? `${v}%` : v} />
-                                <Bar dataKey="count" name="Deliveries" fill="#F4511E" radius={[4, 4, 0, 0]} />
+                                <Bar dataKey="count" name="Deliveries" fill="#187427" radius={[4, 4, 0, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -411,7 +411,7 @@ function DeliveryTab({ data }: { data: ReportsData }) {
 
                 {/* Vendor Delivery Times */}
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 20 }}>
-                    <h3 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}><Store size={16} color="#F4511E" /> Delivery Time by Vendor (Fastest)</h3>
+                    <h3 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}><Store size={16} color="#187427" /> Delivery Time by Vendor (Fastest)</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                         {d.deliveryTimeByVendor.slice(0, 8).map((v, i) => (
                             <div key={v.vendorId} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -420,7 +420,7 @@ function DeliveryTab({ data }: { data: ReportsData }) {
                                     <p style={{ fontWeight: 500, fontSize: '0.8rem', marginBottom: 4 }}>{v.vendorName}</p>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                         <div style={{ flex: 1, height: 6, borderRadius: 100, background: 'var(--border)' }}>
-                                            <div style={{ width: `${Math.min((v.averageTime / 60) * 100, 100)}%`, height: '100%', borderRadius: 100, background: '#F4511E' }} />
+                                            <div style={{ width: `${Math.min((v.averageTime / 60) * 100, 100)}%`, height: '100%', borderRadius: 100, background: '#187427' }} />
                                         </div>
                                         <span style={{ fontSize: '0.78rem', fontWeight: 600, width: 50, textAlign: 'right' }}>{v.averageTime} min</span>
                                     </div>

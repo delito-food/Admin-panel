@@ -43,7 +43,7 @@ import { useApi, DashboardStats, Vendor, Order } from '@/hooks/useApi';
 const dateRanges = ['Last 7 Days', 'Last 30 Days', 'Last 3 Months', 'This Year'];
 
 const categoryColors: Record<string, string> = {
-    'Pizza': '#F4511E',
+    'Pizza': '#187427',
     'Biryani': '#FF9904',
     'Chinese': '#F6D59F',
     'Burgers': '#E9190C',
@@ -120,7 +120,7 @@ export default function ReportsPage() {
 
         return [
             { label: 'Total Revenue', value: `₹${totalRevenue.toLocaleString()}`, subtitle: todayRevenue > 0 ? `₹${todayRevenue.toLocaleString()} today` : 'No revenue today', icon: IndianRupee, iconBg: 'linear-gradient(135deg, #10B981, #059669)' },
-            { label: 'Total Orders', value: totalOrders.toLocaleString(), subtitle: todayOrders > 0 ? `${todayOrders} today` : 'No orders today', icon: ShoppingBag, iconBg: 'linear-gradient(135deg, #F4511E, #D84315)' },
+            { label: 'Total Orders', value: totalOrders.toLocaleString(), subtitle: todayOrders > 0 ? `${todayOrders} today` : 'No orders today', icon: ShoppingBag, iconBg: 'var(--primary)' },
             { label: 'Active Customers', value: totalCustomers.toLocaleString(), subtitle: `${totalCustomers > 0 ? 'Registered users' : 'No customers yet'}`, icon: Users, iconBg: 'linear-gradient(135deg, #F59E0B, #D97706)' },
             { label: 'Active Vendors', value: activeVendors.toLocaleString(), subtitle: `${(vendors || []).length} total registered`, icon: Store, iconBg: 'linear-gradient(135deg, #EF4444, #DC2626)' },
         ];
@@ -310,7 +310,7 @@ export default function ReportsPage() {
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 40 }}>
                 <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                             <Activity size={20} style={{ color: 'white' }} />
                         </div>
                         <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--foreground)', margin: 0 }}>Reports & Analytics</h1>
@@ -397,7 +397,7 @@ export default function ReportsPage() {
                 <div style={{ flex: '2 1 400px', padding: '0 12px', marginBottom: 16 }}>
                     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="glass-card" style={{ padding: 24 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-                            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <BarChart3 size={18} style={{ color: 'white' }} />
                             </div>
                             <div>
@@ -410,15 +410,15 @@ export default function ReportsPage() {
                                 <AreaChart data={revenueData}>
                                     <defs>
                                         <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#F4511E" stopOpacity={0.25} />
-                                            <stop offset="95%" stopColor="#F4511E" stopOpacity={0} />
+                                            <stop offset="5%" stopColor="#187427" stopOpacity={0.25} />
+                                            <stop offset="95%" stopColor="#187427" stopOpacity={0} />
                                         </linearGradient>
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-light)" />
                                     <XAxis dataKey="name" stroke="var(--foreground-secondary)" fontSize={12} tickLine={false} axisLine={false} />
                                     <YAxis stroke="var(--foreground-secondary)" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v / 1000}K`} />
                                     <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`₹${Number(v).toLocaleString()}`, 'Revenue']} />
-                                    <Area type="monotone" dataKey="revenue" stroke="#F4511E" strokeWidth={2.5} fill="url(#revenueGrad)" dot={{ fill: '#F4511E', strokeWidth: 0, r: 3 }} activeDot={{ r: 5, fill: '#F4511E', stroke: 'white', strokeWidth: 2 }} />
+                                    <Area type="monotone" dataKey="revenue" stroke="#187427" strokeWidth={2.5} fill="url(#revenueGrad)" dot={{ fill: '#187427', strokeWidth: 0, r: 3 }} activeDot={{ r: 5, fill: '#187427', stroke: 'white', strokeWidth: 2 }} />
                                 </AreaChart>
                             </ResponsiveContainer>
                         </div>
@@ -482,7 +482,7 @@ export default function ReportsPage() {
                                     <YAxis yAxisId="right" orientation="right" stroke="var(--foreground-secondary)" fontSize={12} tickLine={false} axisLine={false} />
                                     <Tooltip contentStyle={tooltipStyle} />
                                     <Legend wrapperStyle={{ paddingTop: 12, fontSize: 12 }} />
-                                    <Bar yAxisId="left" dataKey="revenue" name="Revenue" fill="#F4511E" radius={[6, 6, 0, 0]} />
+                                    <Bar yAxisId="left" dataKey="revenue" name="Revenue" fill="#187427" radius={[6, 6, 0, 0]} />
                                     <Bar yAxisId="right" dataKey="orders" name="Orders" fill="#FF9904" radius={[6, 6, 0, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
@@ -521,7 +521,7 @@ export default function ReportsPage() {
             <div style={{ marginBottom: 40 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', boxShadow: 'var(--shadow-sm)' }}>
+                        <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', boxShadow: 'var(--shadow-sm)' }}>
                             <Award size={18} />
                         </div>
                         <span style={{ fontSize: '1.125rem', fontWeight: 600, color: 'var(--foreground)' }}>Top Performing Vendors</span>
@@ -556,7 +556,7 @@ export default function ReportsPage() {
                                         </td>
                                         <td>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                                <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #F4511E, #D84315)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                                     <Store size={18} style={{ color: 'white' }} />
                                                 </div>
                                                 <span style={{ fontWeight: 600, color: 'var(--foreground)' }}>{vendor.name}</span>

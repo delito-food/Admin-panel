@@ -164,7 +164,7 @@ export default function VendorStatusPage() {
             {/* Stats */}
             <div className="grid grid-cols-3" style={{ gap: '1.5rem' }}>
                 {[
-                    { label: 'Total Vendors', value: vendors.length, icon: Store, color: '#F4511E', bg: 'rgba(244,81,30,0.1)' },
+                    { label: 'Total Vendors', value: vendors.length, icon: Store, color: '#187427', bg: 'rgba(24,116,39,0.1)' },
                     { label: 'Online', value: vendors.filter(v => v.isOnline).length, icon: Wifi, color: '#10B981', bg: 'rgba(16,185,129,0.1)' },
                     { label: 'Offline', value: vendors.filter(v => !v.isOnline).length, icon: WifiOff, color: '#EF4444', bg: 'rgba(239,68,68,0.1)' },
                 ].map((stat, i) => (

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { db, collections } from '@/lib/firebase-admin';
+import { withAdmin } from '@/lib/api-guard';
+import { opsStageOf, OPS_STAGE_META } from '@/lib/order-stage';
 
-export async function GET() {
+async function handleGET() {
     try {
         // Get all vendors
         const vendorsSnapshot = await db.collection(collections.vendors).get();
@@ -47,8 +49,16 @@ export async function GET() {
 
             vendorPerformance[vendorId].totalOrders += 1;
 
-            const status = order.status?.toLowerCase() || '';
-            if (status === 'delivered' || status === 'completed') {
+            // Bucket by real stage (src/lib/order-stage.ts), not raw status: the
+            // vendor app writes Accepted/Prepared (never Preparing), and Declined /
+            // Not Responded / Expired / Cancelled by Admin are cancellations too.
+            const raw = order.status?.toLowerCase() || '';
+            const opsStage = opsStageOf(order.status, '', order.pickupPinVerified === true);
+            const group = raw === 'completed' ? 'delivered'
+                : raw === 'placed' ? 'awaiting'
+                : opsStage === 'UNKNOWN' ? null
+                : OPS_STAGE_META[opsStage].group;
+            if (group === 'delivered') {
                 vendorPerformance[vendorId].completedOrders += 1;
                 vendorPerformance[vendorId].totalRevenue += (order.subtotal || order.total || 0);
                 
@@ -57,11 +67,11 @@ export async function GET() {
                     vendorPerformance[vendorId].preparationTimeSum += order.preparationTime;
                     vendorPerformance[vendorId].prepTimeCount += 1;
                 }
-            } else if (status === 'cancelled') {
+            } else if (group === 'issues') {
                 vendorPerformance[vendorId].cancelledOrders += 1;
-            } else if (status === 'pending' || status === 'placed') {
+            } else if (group === 'awaiting') {
                 vendorPerformance[vendorId].pendingOrders += 1;
-            } else if (status === 'preparing' || status === 'accepted') {
+            } else if (group === 'kitchen' || group === 'pickup') {
                 vendorPerformance[vendorId].preparingOrders += 1;
             }
 
@@ -164,3 +174,8 @@ export async function GET() {
         );
     }
 }
+
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

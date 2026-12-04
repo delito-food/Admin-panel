@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useApi } from '@/hooks/useApi';
+import { downloadAuthenticatedFile } from '@/lib/api-client';
 
 export default function HSNSummaryPage() {
     const [dateFrom, setDateFrom] = useState('');
@@ -39,11 +40,16 @@ export default function HSNSummaryPage() {
         setTimeout(() => setRefreshing(false), 500);
     };
 
-    const handleDownloadCSV = () => {
-        let url = '/api/reports/hsn?format=csv';
+    const handleDownloadCSV = async () => {
+        let url = '/api/reports/hsn?format=xlsx';
         if (dateFrom) url += `&from=${dateFrom}`;
         if (dateTo) url += `&to=${dateTo}`;
-        window.open(url, '_blank');
+        // /api/* needs a bearer token — a plain window.open() navigation cannot carry it
+        try {
+            await downloadAuthenticatedFile(url, 'HSN_Summary_Report.xlsx');
+        } catch (err) {
+            alert(err instanceof Error ? err.message : 'Excel download failed');
+        }
     };
 
     const handleDownloadPDF = async () => {
@@ -52,17 +58,8 @@ export default function HSNSummaryPage() {
             let url = '/api/reports/hsn?format=pdf';
             if (dateFrom) url += `&from=${dateFrom}`;
             if (dateTo) url += `&to=${dateTo}`;
-            const res = await fetch(url);
-            if (!res.ok) { alert('Failed to generate PDF'); return; }
-            const blob = await res.blob();
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'HSN_Summary_Report.pdf';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(a.href);
-        } catch { alert('PDF download failed'); }
+            await downloadAuthenticatedFile(url, 'HSN_Summary_Report.pdf');
+        } catch (err) { alert(err instanceof Error ? err.message : 'PDF download failed'); }
         finally { setDownloadingPDF(false); }
     };
 
@@ -110,7 +107,7 @@ export default function HSNSummaryPage() {
             {/* Summary stats */}
             {data?.totals && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 24 }}>
-                    <StatCard label="Total Value" value={`₹${data.totals.totalValue.toLocaleString('en-IN')}`} icon={<IndianRupee size={18} />} color="#F4511E" />
+                    <StatCard label="Total Value" value={`₹${data.totals.totalValue.toLocaleString('en-IN')}`} icon={<IndianRupee size={18} />} color="#187427" />
                     <StatCard label="Taxable Value" value={`₹${data.totals.taxableValue.toLocaleString('en-IN')}`} icon={<FileText size={18} />} color="#3B82F6" />
                     <StatCard label="Total CGST" value={`₹${data.totals.totalCGST.toLocaleString('en-IN')}`} icon={<BarChart3 size={18} />} color="#10B981" />
                     <StatCard label="Total SGST" value={`₹${data.totals.totalSGST.toLocaleString('en-IN')}`} icon={<BarChart3 size={18} />} color="#F59E0B" />
@@ -227,7 +224,7 @@ export default function HSNSummaryPage() {
                         style={{ padding: '16px 20px' }}
                     >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                            <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <span style={{ fontFamily: 'monospace', fontWeight: 800, color: 'var(--primary)', fontSize: '0.82rem' }}>{row.hsnCode}</span>
                             </div>
                             <div>
@@ -249,7 +246,7 @@ export default function HSNSummaryPage() {
             </div>
 
             {/* Info box */}
-            <div className="glass-card" style={{ padding: '14px 18px', marginTop: 16, background: 'rgba(244,81,30,0.04)', border: '1px solid rgba(244,81,30,0.12)' }}>
+            <div className="glass-card" style={{ padding: '14px 18px', marginTop: 16, background: 'rgba(24,116,39,0.04)', border: '1px solid rgba(24,116,39,0.12)' }}>
                 <p style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', marginBottom: 8 }}>ℹ️ About HSN Summary</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.75rem', color: 'var(--foreground-secondary)', lineHeight: 1.6 }}>
                     <p><strong>HSN 9963:</strong> Restaurant services — Food items supplied through the platform. Taxed at 5% GST (2.5% CGST + 2.5% SGST) for restaurant services.</p>

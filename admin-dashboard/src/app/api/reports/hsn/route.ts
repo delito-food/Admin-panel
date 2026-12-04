@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 import { collections, cachedCollection } from '@/lib/firebase-admin';
+import { getInvoiceNumberMap } from '@/lib/invoice-lookup';
+import { reportResponse, platformMeta, formatDay } from '@/lib/report-export';
+import type { XlsxSheetSpec } from '@/lib/xlsx-writer';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { withAdmin } from '@/lib/api-guard';
+import { istCurrentMonthBounds, istDayBoundsFromString } from '@/lib/fiscal';
 
 /**
  * HSN Summary API — for GSTR-1 filing
@@ -37,22 +42,21 @@ export interface HSNRow {
     cessAmount: number;
 }
 
-export async function GET(request: Request) {
+async function handleGET(request: Request) {
     try {
         const { searchParams } = new URL(request.url);
         const format = searchParams.get('format') || 'json';
 
-        const now = new Date();
-        const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
-        const defaultTo = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-
+        // The tax period is an IST calendar month, not the host's.
+        const monthBounds = istCurrentMonthBounds();
         const fromStr = searchParams.get('from');
         const toStr = searchParams.get('to');
-        const fromDate = fromStr ? new Date(fromStr) : defaultFrom;
-        const toDate = toStr ? new Date(toStr) : defaultTo;
-        toDate.setHours(23, 59, 59, 999);
+        const fromDate = (fromStr && istDayBoundsFromString(fromStr)?.start) || monthBounds.start;
+        const toDate = (toStr && istDayBoundsFromString(toStr)?.end) || monthBounds.end;
 
         const allOrders = await cachedCollection(collections.orders, 30000);
+        const invoiceNumbers = await getInvoiceNumberMap();
+        const coveredInvoices: string[] = [];
 
         let foodTotalValue = 0, foodTotalQuantity = 0;
         let deliveryTotalValue = 0, deliveryCount = 0;
@@ -71,32 +75,45 @@ export async function GET(request: Request) {
             foodTotalValue += itemTotal;
             foodTotalQuantity += totalQty;
 
-            const deliveryFee = (order.deliveryFee || 0) as number;
+            // Surge charge is billed under the delivery-service HSN with the fee.
+            const deliveryFee = ((order.deliveryFee || 0) as number) + ((order.surgeFee || 0) as number);
             if (deliveryFee > 0) { deliveryTotalValue += deliveryFee; deliveryCount += 1; }
 
             const platformFee = (order.smallOrderSupportFee || 0) as number;
             if (platformFee > 0) { platformFeeTotalValue += platformFee; platformFeeCount += 1; }
+
+            const invNo = invoiceNumbers[order.id];
+            if (invNo) coveredInvoices.push(invNo);
         });
+
+        coveredInvoices.sort();
+        const documentRange = {
+            from: coveredInvoices[0] || '',
+            to: coveredInvoices[coveredInvoices.length - 1] || '',
+            count: coveredInvoices.length,
+        };
 
         const hsnRows: HSNRow[] = [];
 
         if (foodTotalValue > 0) {
-            const taxable = roundTo2(foodTotalValue / 1.05);
+            // Item prices in this system are tax-EXCLUSIVE (see /api/invoices):
+            // the taxable value is the item total and GST is added on top.
+            const taxable = roundTo2(foodTotalValue);
             const cgst = roundTo2(taxable * 0.025);
             const sgst = roundTo2(taxable * 0.025);
-            hsnRows.push({ hsnCode: '9963', description: 'Restaurant & Food Services', uqc: 'NOS', totalQuantity: foodTotalQuantity, totalValue: roundTo2(foodTotalValue), taxableValue: taxable, cgstRate: 2.5, cgstAmount: cgst, sgstRate: 2.5, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
+            hsnRows.push({ hsnCode: '9963', description: 'Restaurant & Food Services', uqc: 'NOS', totalQuantity: foodTotalQuantity, totalValue: roundTo2(taxable + cgst + sgst), taxableValue: taxable, cgstRate: 2.5, cgstAmount: cgst, sgstRate: 2.5, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
         }
         if (deliveryTotalValue > 0) {
-            const taxable = roundTo2(deliveryTotalValue / 1.18);
+            const taxable = roundTo2(deliveryTotalValue);
             const cgst = roundTo2(taxable * 0.09);
             const sgst = roundTo2(taxable * 0.09);
-            hsnRows.push({ hsnCode: '996812', description: 'Courier & Delivery Services', uqc: 'NOS', totalQuantity: deliveryCount, totalValue: roundTo2(deliveryTotalValue), taxableValue: taxable, cgstRate: 9, cgstAmount: cgst, sgstRate: 9, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
+            hsnRows.push({ hsnCode: '996812', description: 'Courier & Delivery Services', uqc: 'NOS', totalQuantity: deliveryCount, totalValue: roundTo2(taxable + cgst + sgst), taxableValue: taxable, cgstRate: 9, cgstAmount: cgst, sgstRate: 9, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
         }
         if (platformFeeTotalValue > 0) {
-            const taxable = roundTo2(platformFeeTotalValue / 1.18);
+            const taxable = roundTo2(platformFeeTotalValue);
             const cgst = roundTo2(taxable * 0.09);
             const sgst = roundTo2(taxable * 0.09);
-            hsnRows.push({ hsnCode: '998599', description: 'Platform / Packing Fee', uqc: 'NOS', totalQuantity: platformFeeCount, totalValue: roundTo2(platformFeeTotalValue), taxableValue: taxable, cgstRate: 9, cgstAmount: cgst, sgstRate: 9, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
+            hsnRows.push({ hsnCode: '998599', description: 'Platform / Packing Fee', uqc: 'NOS', totalQuantity: platformFeeCount, totalValue: roundTo2(taxable + cgst + sgst), taxableValue: taxable, cgstRate: 9, cgstAmount: cgst, sgstRate: 9, sgstAmount: sgst, igstRate: 0, igstAmount: 0, totalTax: roundTo2(cgst + sgst), cessAmount: 0 });
         }
 
         const totals = {
@@ -109,12 +126,54 @@ export async function GET(request: Request) {
             totalCess: 0,
         };
 
-        if (format === 'csv') {
-            const bom = '\uFEFF';
-            const csv = generateHSNCSV(hsnRows, totals, fromDate, toDate);
-            return new Response(bom + csv, {
-                headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="HSN_Summary_${fromDate.toISOString().slice(0, 10)}_${toDate.toISOString().slice(0, 10)}.csv"` },
-            });
+        if (format === 'csv' || format === 'xlsx') {
+            const spec: XlsxSheetSpec = {
+                sheetName: 'HSN Summary',
+                title: 'HSN Summary — GSTR-1 Table 12',
+                subtitle: 'HSN/SAC-wise summary of outward supplies',
+                meta: platformMeta([
+                    { label: 'Tax period', value: `${formatDay(fromDate)} to ${formatDay(toDate)}` },
+                    {
+                        label: 'Invoices covered',
+                        value: documentRange.count
+                            ? `${documentRange.count} (${documentRange.from} to ${documentRange.to})`
+                            : 'None issued in this period',
+                    },
+                ]),
+                columns: [
+                    { header: 'HSN / SAC', key: 'hsnCode', width: 12 },
+                    { header: 'Description', key: 'description', width: 34 },
+                    { header: 'UQC', key: 'uqc', width: 8 },
+                    { header: 'Total Qty', key: 'totalQuantity', width: 11, type: 'number' },
+                    { header: 'Taxable Value', key: 'taxableValue', width: 16, type: 'currency' },
+                    { header: 'CGST Rate', key: 'cgstRate', width: 11, type: 'percent' },
+                    { header: 'CGST Amount', key: 'cgstAmount', width: 14, type: 'currency' },
+                    { header: 'SGST Rate', key: 'sgstRate', width: 11, type: 'percent' },
+                    { header: 'SGST Amount', key: 'sgstAmount', width: 14, type: 'currency' },
+                    { header: 'IGST Amount', key: 'igstAmount', width: 14, type: 'currency' },
+                    { header: 'Total Tax', key: 'totalTax', width: 14, type: 'currency' },
+                    { header: 'Total Value', key: 'totalValue', width: 15, type: 'currency' },
+                ],
+                rows: hsnRows as unknown as Array<Record<string, unknown>>,
+                totals: {
+                    hsnCode: 'TOTAL',
+                    taxableValue: totals.taxableValue,
+                    cgstAmount: totals.totalCGST,
+                    sgstAmount: totals.totalSGST,
+                    igstAmount: totals.totalIGST,
+                    totalTax: totals.totalTax,
+                    totalValue: totals.totalValue,
+                },
+                notes: [
+                    'Item prices are tax-exclusive: the taxable value is the amount charged and GST is added on top.',
+                    'Covers delivered orders only. Reconcile with the books of account before filing.',
+                ],
+            };
+            return reportResponse(
+                spec,
+                `HSN_Summary_${fromDate.toISOString().slice(0, 10)}_${toDate.toISOString().slice(0, 10)}`,
+                format
+            );
         }
 
         if (format === 'pdf') {
@@ -124,26 +183,11 @@ export async function GET(request: Request) {
             });
         }
 
-        return NextResponse.json({ success: true, data: { from: fromDate.toISOString(), to: toDate.toISOString(), hsnRows, totals } });
+        return NextResponse.json({ success: true, data: { from: fromDate.toISOString(), to: toDate.toISOString(), hsnRows, totals, documentRange } });
     } catch (error: any) {
         console.error('HSN summary error:', error);
         return NextResponse.json({ success: false, error: error?.message || 'Failed to generate HSN summary' }, { status: 500 });
     }
-}
-
-function generateHSNCSV(rows: HSNRow[], totals: any, from: Date, to: Date): string {
-    const lines: string[] = [];
-    lines.push(`"HSN Summary Report (for GSTR-1 Filing)"`);
-    lines.push(`"Period: ${fmtDate(from)} to ${fmtDate(to)}"`);
-    lines.push(`"Generated: ${fmtDate(new Date())}"`);
-    lines.push('');
-    lines.push('"HSN Code","Description","UQC","Total Qty","Total Value (₹)","Taxable Value (₹)","CGST Rate","CGST Amount (₹)","SGST Rate","SGST Amount (₹)","IGST Rate","IGST Amount (₹)","Total Tax (₹)","Cess (₹)"');
-    rows.forEach(r => {
-        lines.push(`"${r.hsnCode}","${r.description}","${r.uqc}",${r.totalQuantity},${r.totalValue.toFixed(2)},${r.taxableValue.toFixed(2)},"${r.cgstRate}%",${r.cgstAmount.toFixed(2)},"${r.sgstRate}%",${r.sgstAmount.toFixed(2)},"${r.igstRate}%",${r.igstAmount.toFixed(2)},${r.totalTax.toFixed(2)},${r.cessAmount.toFixed(2)}`);
-    });
-    lines.push('');
-    lines.push(`"TOTALS","","","",${totals.totalValue.toFixed(2)},${totals.taxableValue.toFixed(2)},"",${totals.totalCGST.toFixed(2)},"",${totals.totalSGST.toFixed(2)},"",${totals.totalIGST.toFixed(2)},${totals.totalTax.toFixed(2)},${totals.totalCess.toFixed(2)}`);
-    return lines.join('\n');
 }
 
 function generateHSNPDF(rows: HSNRow[], totals: any, from: Date, to: Date): Buffer {
@@ -188,3 +232,8 @@ function generateHSNPDF(rows: HSNRow[], totals: any, from: Date, to: Date): Buff
 
     return Buffer.from(doc.output('arraybuffer'));
 }
+
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);

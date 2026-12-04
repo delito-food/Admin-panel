@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { db, collections } from '@/lib/firebase-admin';
+import { db, collections, cachedCollection, invalidateCache } from '@/lib/firebase-admin';
 import { Timestamp } from 'firebase-admin/firestore';
+import { withAdmin } from '@/lib/api-guard';
 
 // Convert Firestore Timestamp or various date formats to ISO string
 function toISOString(val: unknown): string {
@@ -14,19 +15,22 @@ function toISOString(val: unknown): string {
     return '';
 }
 
-export async function GET() {
+async function handleGET() {
     try {
-        // Get all customers
-        const customersSnapshot = await db.collection(collections.customers).get();
-
-        // Get all orders to calculate spending per customer
-        const ordersSnapshot = await db.collection(collections.orders).get();
+        // Shared, cached reads. These were two uncached full-collection
+        // downloads on every visit — every customer and every order ever —
+        // which is Firestore decoding work (Vercel Active CPU) that grows
+        // with the order register. The cache is shared with the dashboard,
+        // reports and other routes, and writes invalidate it.
+        const [customerDocs, orderDocs] = await Promise.all([
+            cachedCollection(collections.customers),
+            cachedCollection(collections.orders),
+        ]);
 
         // Build a map of customer spending from orders
         const customerSpending: Record<string, { totalSpent: number; totalOrders: number; lastOrderAt: string }> = {};
 
-        ordersSnapshot.docs.forEach(doc => {
-            const order = doc.data();
+        orderDocs.forEach(order => {
             const customerId = order.customerId;
             if (!customerId) return;
 
@@ -48,8 +52,8 @@ export async function GET() {
             }
         });
 
-        const customers = customersSnapshot.docs.map(doc => {
-            const data = doc.data();
+        const customers = customerDocs.map(data => {
+            const doc = { id: data.id };
             const spending = customerSpending[doc.id] || { totalSpent: 0, totalOrders: 0, lastOrderAt: '' };
 
             return {
@@ -81,7 +85,7 @@ export async function GET() {
     }
 }
 
-export async function PATCH(request: Request) {
+async function handlePATCH(request: Request) {
     try {
         const body = await request.json();
         const { customerId, updates } = body;
@@ -97,6 +101,8 @@ export async function PATCH(request: Request) {
             ...updates,
             updatedAt: Timestamp.now(),
         });
+        // The list reads from the shared cache, so show the change straight away
+        invalidateCache(collections.customers);
 
         return NextResponse.json({ success: true, message: 'Customer updated' });
     } catch (error) {
@@ -107,3 +113,9 @@ export async function PATCH(request: Request) {
         );
     }
 }
+
+// ── Auth ──
+// Verified Firebase ID token + admin authorisation, enforced in the Node
+// runtime. middleware.ts only checks that a header is present.
+export const GET = withAdmin(handleGET);
+export const PATCH = withAdmin(handlePATCH);

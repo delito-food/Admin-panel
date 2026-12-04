@@ -25,6 +25,9 @@ import {
 } from 'lucide-react';
 import { useApi, Order } from '@/hooks/useApi';
 import { authenticatedFetch } from '@/lib/api-client';
+import { buildXlsx, downloadXlsx } from '@/lib/xlsx-writer';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function InvoicesPage() {
     const { data: orders, loading, refetch } = useApi<Order[]>('/api/orders');
@@ -39,7 +42,9 @@ export default function InvoicesPage() {
     const [dateFrom, setDateFrom] = useState('');
     const [dateTo, setDateTo] = useState('');
 
-    const statusFilters = ['All', 'Delivered', 'Pending', 'Accepted', 'Preparing', 'Picked Up', 'Cancelled'];
+    // Raw statuses as the apps write them. The vendor app writes Accepted and
+    // Prepared — "Preparing" is legacy and matched nothing on current orders.
+    const statusFilters = ['All', 'Delivered', 'Pending', 'Accepted', 'Prepared', 'Sent for delivery', 'Picked Up', 'Cancelled'];
 
     const handleRefresh = async () => {
         setRefreshing(true);
@@ -95,13 +100,12 @@ export default function InvoicesPage() {
         };
     }, [orders]);
 
-    // Download PDF — supports typed invoices
-    const handleDownloadPDF = async (orderId: string, type?: 'food' | 'delivery' | 'platform') => {
-        const dlKey = type ? `${orderId}-${type}` : orderId;
-        setDownloadingId(dlKey);
+    // Download the tax invoice. This is what ISSUES the serial — a preview
+    // never allocates one, which is what keeps the series free of gaps.
+    const handleDownloadPDF = async (orderId: string) => {
+        setDownloadingId(orderId);
         try {
-            const typeParam = type ? `&type=${type}` : '';
-            const res = await authenticatedFetch(`/api/invoices/${orderId}?format=pdf${typeParam}`);
+            const res = await authenticatedFetch(`/api/invoices/${orderId}?format=pdf`);
             if (!res.ok) {
                 const err = await res.json();
                 alert(err.error || 'Failed to generate invoice');
@@ -111,17 +115,113 @@ export default function InvoicesPage() {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            const label = type ? `-${type.charAt(0).toUpperCase() + type.slice(1)}` : '';
-            a.download = `Invoice-${orderId.slice(-8).toUpperCase()}${label}.pdf`;
+            a.download = `Invoice-${orderId.slice(-8).toUpperCase()}.pdf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-        } catch {
-            alert('Failed to download invoice. Please try again.');
+            await refetch();
+        } catch (e) {
+            console.error(e);
+            alert('Failed to download invoice');
         } finally {
             setDownloadingId(null);
         }
+    };
+
+    // Export the filtered invoice list as a styled Excel workbook.
+    // Built client-side so the on-screen filters (status, date range, search)
+    // are reflected in the file.
+    const handleExport = () => {
+        const stamp = new Date();
+        const bytes = buildXlsx({
+            sheetName: 'Invoices',
+            title: 'Invoice Register',
+            subtitle: 'Tax invoices issued for orders on the Delito platform',
+            meta: [
+                { label: 'Legal name', value: 'Delito' },
+                { label: 'Status filter', value: statusFilter },
+                {
+                    label: 'Date range',
+                    value: dateFrom || dateTo
+                        ? `${dateFrom || 'Beginning'} to ${dateTo || 'Date'}`
+                        : 'All time',
+                },
+                { label: 'Search', value: searchQuery || '—' },
+                { label: 'Invoices exported', value: String(filteredOrders.length) },
+                {
+                    label: 'Generated on',
+                    value: stamp.toLocaleString('en-IN', {
+                        day: '2-digit', month: 'short', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit', hour12: true,
+                    }),
+                },
+                { label: 'Currency', value: 'INR (₹)' },
+            ],
+            columns: [
+                { header: 'Invoice No.', key: 'invoiceNumber', width: 20 },
+                { header: 'Food Invoice No.', key: 'foodInvoice', width: 20 },
+                { header: 'Delivery Invoice No.', key: 'deliveryInvoice', width: 20 },
+                { header: 'Platform Invoice No.', key: 'platformInvoice', width: 20 },
+                { header: 'Order ID', key: 'orderId', width: 24 },
+                { header: 'Date', key: 'dateLabel', width: 14 },
+                { header: 'Time', key: 'timeLabel', width: 11 },
+                { header: 'Customer', key: 'customerName', width: 22 },
+                { header: 'Phone', key: 'customerPhone', width: 14 },
+                { header: 'Restaurant', key: 'vendorName', width: 24 },
+                { header: 'Status', key: 'status', width: 13 },
+                { header: 'Payment Mode', key: 'paymentMode', width: 14 },
+                { header: 'Payment Status', key: 'paymentStatus', width: 14 },
+                { header: 'Gross Item Total', key: 'grossItemTotal', width: 16, type: 'currency' },
+                { header: 'Item Discount', key: 'itemDiscountValue', width: 14, type: 'currency' },
+                { header: 'Item Total', key: 'itemTotal', width: 14, type: 'currency' },
+                { header: 'Promo Discount', key: 'promoDiscount', width: 15, type: 'currency' },
+                { header: 'Coin Discount', key: 'coinDiscount', width: 14, type: 'currency' },
+                { header: 'HungerGame Discount', key: 'hungerGameDiscountValue', width: 18, type: 'currency' },
+                { header: 'Delivery Discount', key: 'deliveryDiscountValue', width: 16, type: 'currency' },
+                { header: 'Total Discount', key: 'totalDiscountValue', width: 15, type: 'currency' },
+                { header: 'Delivery Fee', key: 'deliveryFee', width: 14, type: 'currency' },
+                { header: 'Platform Fee', key: 'smallOrderSupportFee', width: 14, type: 'currency' },
+                { header: 'Taxes (GST)', key: 'taxes', width: 14, type: 'currency' },
+                { header: 'Grand Total', key: 'total', width: 14, type: 'currency' },
+            ],
+            rows: filteredOrders.map(o => {
+                const d = new Date(o.createdAt);
+                const inv = o.invoiceNumber && o.invoiceNumber !== 'Not issued' ? o.invoiceNumber : '';
+                const itemDiscount = o.itemDiscount || 0;
+                return {
+                    ...o,
+                    invoiceNumber: o.invoiceNumber || '',
+                    foodInvoice: inv ? `${inv}-F` : '',
+                    deliveryInvoice: inv && (o.deliveryFee || 0) > 0 ? `${inv}-D` : '',
+                    platformInvoice: inv && (o.smallOrderSupportFee || 0) > 0 ? `${inv}-P` : '',
+                    dateLabel: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+                    timeLabel: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+                    grossItemTotal: round2((o.itemTotal || 0) + itemDiscount),
+                    itemDiscountValue: round2(itemDiscount),
+                    hungerGameDiscountValue: round2(o.hungerGameDiscount || 0),
+                    deliveryDiscountValue: round2(o.deliveryDiscount || 0),
+                    totalDiscountValue: round2(o.totalDiscount || 0),
+                };
+            }),
+            totals: {
+                invoiceNumber: 'TOTAL',
+                grossItemTotal: round2(filteredOrders.reduce((s, o) => s + (o.itemTotal || 0) + (o.itemDiscount || 0), 0)),
+                itemDiscountValue: round2(filteredOrders.reduce((s, o) => s + (o.itemDiscount || 0), 0)),
+                itemTotal: round2(filteredOrders.reduce((s, o) => s + (o.itemTotal || 0), 0)),
+                totalDiscountValue: round2(filteredOrders.reduce((s, o) => s + (o.totalDiscount || 0), 0)),
+                deliveryFee: round2(filteredOrders.reduce((s, o) => s + (o.deliveryFee || 0), 0)),
+                smallOrderSupportFee: round2(filteredOrders.reduce((s, o) => s + (o.smallOrderSupportFee || 0), 0)),
+                taxes: round2(filteredOrders.reduce((s, o) => s + (o.taxes || 0), 0)),
+                total: round2(filteredOrders.reduce((s, o) => s + (o.total || 0), 0)),
+            },
+            notes: [
+                'Sub-invoices: -F food (on behalf of the restaurant), -D delivery, -P platform fee.',
+                'A blank invoice number means no invoice has been generated for that order yet.',
+            ],
+        });
+
+        downloadXlsx(bytes, `Invoices_${stamp.toISOString().slice(0, 10)}.xlsx`);
     };
 
     // Preview invoice
@@ -153,7 +253,9 @@ export default function InvoicesPage() {
             case 'Delivered': return { bg: 'rgba(16,185,129,0.1)', color: '#10B981', border: 'rgba(16,185,129,0.25)' };
             case 'Pending': return { bg: 'rgba(245,158,11,0.1)', color: '#F59E0B', border: 'rgba(245,158,11,0.25)' };
             case 'Cancelled': return { bg: 'rgba(239,68,68,0.1)', color: '#EF4444', border: 'rgba(239,68,68,0.25)' };
-            case 'Preparing': return { bg: 'rgba(59,130,246,0.1)', color: '#3B82F6', border: 'rgba(59,130,246,0.25)' };
+            case 'Preparing':
+            case 'Accepted':
+            case 'Prepared': return { bg: 'rgba(59,130,246,0.1)', color: '#3B82F6', border: 'rgba(59,130,246,0.25)' };
             default: return { bg: 'var(--surface-hover)', color: 'var(--foreground-secondary)', border: 'var(--glass-border)' };
         }
     };
@@ -169,20 +271,26 @@ export default function InvoicesPage() {
                     </h1>
                     <p className="page-subtitle">Generate and download tax invoices for all orders</p>
                 </div>
-                <button
-                    onClick={handleRefresh}
-                    className="btn btn-outline"
-                    disabled={refreshing}
-                >
-                    <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-                    Refresh
-                </button>
+                <div className="page-header-actions">
+                    <button onClick={handleExport} className="btn btn-outline" disabled={filteredOrders.length === 0}>
+                        <Download size={16} />
+                        Export Excel
+                    </button>
+                    <button
+                        onClick={handleRefresh}
+                        className="btn btn-outline"
+                        disabled={refreshing}
+                    >
+                        <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                </div>
             </div>
 
             {/* ─── Stats Cards ─── */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
                 {[
-                    { label: 'Total Orders', value: stats.total, icon: <ShoppingBag size={20} />, color: '#F4511E' },
+                    { label: 'Total Orders', value: stats.total, icon: <ShoppingBag size={20} />, color: '#187427' },
                     { label: 'Delivered Orders', value: stats.delivered, icon: <CheckCircle size={20} />, color: '#10B981' },
                     { label: 'Total Revenue', value: `₹${stats.revenue.toLocaleString('en-IN')}`, icon: <IndianRupee size={20} />, color: '#F59E0B' },
                     { label: 'Avg Order Value', value: `₹${Math.round(stats.avgValue).toLocaleString('en-IN')}`, icon: <TrendingUp size={20} />, color: '#8B5CF6' },
@@ -332,7 +440,7 @@ export default function InvoicesPage() {
                 <div className="glass-card" style={{ overflow: 'hidden' }}>
                     {/* Table header */}
                     <div className="invoice-table-header">
-                        <span>Order ID</span>
+                        <span>Order / Invoice No.</span>
                         <span>Customer</span>
                         <span className="invoice-col-vendor">Vendor</span>
                         <span>Date</span>
@@ -359,17 +467,22 @@ export default function InvoicesPage() {
                                 onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-hover)')}
                                 onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                             >
-                                {/* Order ID */}
+                                {/* Order ID + issued invoice number */}
                                 <div>
                                     <span style={{ fontFamily: 'monospace', fontWeight: 600, fontSize: '0.82rem' }}>
                                         #{order.orderId?.slice(-8).toUpperCase()}
                                     </span>
+                                    {order.invoiceNumber && order.invoiceNumber !== 'Not issued' && (
+                                        <p style={{ fontFamily: 'monospace', fontSize: '0.66rem', color: 'var(--foreground-secondary)', marginTop: 2 }}>
+                                            {order.invoiceNumber}
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* Customer */}
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                                    <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(244,81,30,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                        <User size={14} style={{ color: '#F4511E' }} />
+                                    <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(24,116,39,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                        <User size={14} style={{ color: '#187427' }} />
                                     </div>
                                     <div style={{ minWidth: 0 }}>
                                         <p style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{order.customerName || 'Unknown'}</p>
@@ -423,34 +536,29 @@ export default function InvoicesPage() {
                                     >
                                         <Eye size={12} /> Preview
                                     </button>
-                                    {[
-                                        { type: 'food' as const, label: '🍽️ Food', color: '#D84315', disabled: false },
-                                        { type: 'delivery' as const, label: '🚴 Delivery', color: '#2196F3', disabled: (order.deliveryFee || 0) === 0 },
-                                        { type: 'platform' as const, label: '📋 Platform', color: '#4CAF50', disabled: (order.smallOrderSupportFee || 0) === 0 },
-                                    ].map(inv => (
-                                        <button
-                                            key={inv.type}
-                                            onClick={() => handleDownloadPDF(order.orderId, inv.type)}
-                                            disabled={inv.disabled || downloadingId === `${order.orderId}-${inv.type}`}
-                                            title={inv.disabled ? `No ${inv.type} fee for this order` : `Download ${inv.label} Invoice`}
-                                            style={{
-                                                display: 'flex', alignItems: 'center', gap: 3,
-                                                padding: '5px 8px', borderRadius: 6, border: 'none',
-                                                background: inv.color, color: 'white',
-                                                fontSize: '0.65rem', fontWeight: 600,
-                                                cursor: inv.disabled ? 'not-allowed' : (downloadingId === `${order.orderId}-${inv.type}` ? 'wait' : 'pointer'),
-                                                opacity: inv.disabled ? 0.35 : (downloadingId === `${order.orderId}-${inv.type}` ? 0.6 : 1),
-                                                transition: 'all 0.15s',
-                                            }}
-                                        >
-                                            {downloadingId === `${order.orderId}-${inv.type}` ? (
-                                                <Loader2 size={11} className="animate-spin" />
-                                            ) : (
-                                                <Download size={11} />
-                                            )}
-                                            {inv.label}
-                                        </button>
-                                    ))}
+                                    {/* One order, one tax invoice. Under GST s.9(5) Delito is the supplier of
+                                        record for food and delivery alike, so the three separately-labelled
+                                        downloads — which shared one serial and did not sum back to the order —
+                                        are replaced by a single document. */}
+                                    <button
+                                        onClick={() => handleDownloadPDF(order.orderId)}
+                                        disabled={downloadingId === order.orderId}
+                                        title="Download tax invoice"
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: 4,
+                                            padding: '5px 10px', borderRadius: 6, border: 'none',
+                                            background: '#13601F', color: 'white',
+                                            fontSize: '0.65rem', fontWeight: 600,
+                                            cursor: downloadingId === order.orderId ? 'wait' : 'pointer',
+                                            opacity: downloadingId === order.orderId ? 0.6 : 1,
+                                            transition: 'all 0.15s',
+                                        }}
+                                    >
+                                        {downloadingId === order.orderId
+                                            ? <Loader2 size={11} className="animate-spin" />
+                                            : <Download size={11} />}
+                                        Invoice
+                                    </button>
                                 </div>
                             </motion.div>
                         );
@@ -488,27 +596,23 @@ export default function InvoicesPage() {
                                     </div>
                                 </div>
                                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                                    {[
-                                        { type: 'food' as const, label: '🍽️ Food', color: '#D84315' },
-                                        { type: 'delivery' as const, label: '🚴 Delivery', color: '#2196F3' },
-                                        { type: 'platform' as const, label: '📋 Platform', color: '#4CAF50' },
-                                    ].map(inv => (
-                                        <button
-                                            key={inv.type}
-                                            onClick={() => handleDownloadPDF(previewOrder.orderId, inv.type)}
-                                            disabled={downloadingId === `${previewOrder.orderId}-${inv.type}`}
-                                            style={{
-                                                display: 'flex', alignItems: 'center', gap: 5,
-                                                padding: '7px 12px', borderRadius: 8, border: 'none',
-                                                background: inv.color, color: 'white',
-                                                fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer',
-                                                opacity: downloadingId === `${previewOrder.orderId}-${inv.type}` ? 0.6 : 1,
-                                            }}
-                                        >
-                                            {downloadingId === `${previewOrder.orderId}-${inv.type}` ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                                            {inv.label}
-                                        </button>
-                                    ))}
+                                    {/* Downloading is what issues the serial — see the draft label above. */}
+                                    <button
+                                        onClick={() => handleDownloadPDF(previewOrder.orderId)}
+                                        disabled={downloadingId === previewOrder.orderId}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', gap: 5,
+                                            padding: '7px 14px', borderRadius: 8, border: 'none',
+                                            background: '#13601F', color: 'white',
+                                            fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer',
+                                            opacity: downloadingId === previewOrder.orderId ? 0.6 : 1,
+                                        }}
+                                    >
+                                        {downloadingId === previewOrder.orderId
+                                            ? <Loader2 size={13} className="animate-spin" />
+                                            : <Download size={13} />}
+                                        Download Tax Invoice
+                                    </button>
                                     <button onClick={() => { setPreviewOrder(null); setPreviewData(null); }} className="btn btn-ghost btn-icon-sm">
                                         <X size={20} />
                                     </button>
@@ -539,7 +643,15 @@ export default function InvoicesPage() {
                                                 </div>
                                                 <div style={{ textAlign: 'right' }}>
                                                     <p style={{ fontSize: '1rem', fontWeight: 700 }}>{previewData.invoiceType}</p>
-                                                    <p style={{ fontSize: '0.78rem', opacity: 0.8, marginTop: 2 }}>{previewData.invoiceNumber}</p>
+                                                    {previewData.invoiceNumber ? (
+                                                        <p style={{ fontSize: '0.78rem', opacity: 0.8, marginTop: 2 }}>{previewData.invoiceNumber}</p>
+                                                    ) : (
+                                                        // No serial is allocated for a preview — one is issued on download,
+                                                        // which is what keeps the series free of abandoned-preview gaps.
+                                                        <p style={{ fontSize: '0.72rem', opacity: 0.7, marginTop: 2, fontStyle: 'italic' }}>
+                                                            Draft — number issued on download
+                                                        </p>
+                                                    )}
                                                     <p style={{ fontSize: '0.72rem', opacity: 0.7, marginTop: 2 }}>{previewData.invoiceDate}</p>
                                                 </div>
                                             </div>
@@ -681,10 +793,19 @@ export default function InvoicesPage() {
                                         }}>
                                             <p style={{ fontSize: '0.72rem', color: 'var(--primary)', fontWeight: 700, textTransform: 'uppercase', marginBottom: 10 }}>Bill Summary</p>
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                                {previewData.billSummary.itemTotal > 0 && <BillRow label="Item Total" amount={previewData.billSummary.itemTotal} />}
+                                                {(previewData.billSummary.itemDiscount || 0) > 0 ? (
+                                                    <>
+                                                        <BillRow label="Item Total (Gross)" amount={previewData.billSummary.itemTotal + previewData.billSummary.itemDiscount} />
+                                                        <BillRow label="Item Discount" amount={previewData.billSummary.itemDiscount} isNeg />
+                                                    </>
+                                                ) : (
+                                                    previewData.billSummary.itemTotal > 0 && <BillRow label="Item Total" amount={previewData.billSummary.itemTotal} />
+                                                )}
                                                 {previewData.billSummary.discount > 0 && <BillRow label="Discount" amount={previewData.billSummary.discount} isNeg />}
+                                                {(previewData.billSummary.hungerGameDiscount || 0) > 0 && <BillRow label="🎮 HungerGame Discount" amount={previewData.billSummary.hungerGameDiscount} isNeg />}
                                                 {previewData.billSummary.coinDiscount > 0 && <BillRow label="🪙 Coin Discount" amount={previewData.billSummary.coinDiscount} isNeg />}
                                                 {previewData.billSummary.promoDiscount > 0 && <BillRow label="🎟️ Promo Discount" amount={previewData.billSummary.promoDiscount} isNeg />}
+                                                {(previewData.billSummary.deliveryDiscount || 0) > 0 && <BillRow label="🚴 Delivery Discount" amount={previewData.billSummary.deliveryDiscount} isNeg />}
                                                 {previewData.billSummary.deliveryFee > 0 && <BillRow label="Delivery Fee" amount={previewData.billSummary.deliveryFee} />}
                                                 {previewData.billSummary.packagingFee > 0 && <BillRow label="Platform Fee" amount={previewData.billSummary.packagingFee} />}
                                                 {previewData.billSummary.tip > 0 && <BillRow label="Delivery Tip" amount={previewData.billSummary.tip} />}
@@ -721,8 +842,10 @@ export default function InvoicesPage() {
                                                 {(() => {
                                                     const computed = (previewData.billSummary.itemTotal || 0)
                                                         - (previewData.billSummary.discount || 0)
+                                                        - (previewData.billSummary.hungerGameDiscount || 0)
                                                         - (previewData.billSummary.coinDiscount || 0)
                                                         - (previewData.billSummary.promoDiscount || 0)
+                                                        - (previewData.billSummary.deliveryDiscount || 0)
                                                         + (previewData.billSummary.deliveryFee || 0)
                                                         + (previewData.billSummary.packagingFee || 0)
                                                         + (previewData.billSummary.tip || 0)

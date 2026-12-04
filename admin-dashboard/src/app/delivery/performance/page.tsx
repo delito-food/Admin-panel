@@ -23,7 +23,7 @@ const tt: React.CSSProperties = { background: 'var(--surface)', border: '1px sol
 const fld: React.CSSProperties = { width: '100%', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--foreground)', fontSize: '0.85rem', outline: 'none' };
 
 function StatCard({ title, value, icon: Icon, color }: { title: string; value: string | number; icon: React.ElementType; color: string }) {
-    const colors: Record<string, string> = { primary: '#F4511E', success: '#10B981', warning: '#F59E0B', danger: '#EF4444' };
+    const colors: Record<string, string> = { primary: '#187427', success: '#10B981', warning: '#F59E0B', danger: '#EF4444' };
     const c = colors[color] || colors.primary;
     return (
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 16 }}>
@@ -98,7 +98,7 @@ export default function DeliveryPerformancePage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: 16 }}>
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass-card" style={{ padding: 20 }}>
                     <h3 style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <TrendingUp size={18} color="#F4511E" /> Top 10 Partners by Deliveries
+                        <TrendingUp size={18} color="#187427" /> Top 10 Partners by Deliveries
                     </h3>
                     <div style={{ height: 300 }}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -107,7 +107,7 @@ export default function DeliveryPerformancePage() {
                                 <XAxis type="number" />
                                 <YAxis type="category" dataKey="name" width={100} tick={{ fontSize: 11 }} />
                                 <Tooltip contentStyle={tt} />
-                                <Bar dataKey="deliveries" fill="#F4511E" radius={[0, 4, 4, 0]} />
+                                <Bar dataKey="deliveries" fill="#187427" radius={[0, 4, 4, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -159,8 +159,8 @@ export default function DeliveryPerformancePage() {
                                 : filteredPartners.map(p => (
                                     <tr key={p.deliveryPersonId} onClick={() => setSelectedPartner(p)} style={{ cursor: 'pointer' }}>
                                         <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                                                {p.profilePhotoUrl ? <img src={p.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Bike size={16} color="#F4511E" />}
+                                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                                {p.profilePhotoUrl ? <img src={p.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Bike size={16} color="#187427" />}
                                             </div>
                                             <div><p style={{ fontWeight: 600, fontSize: '0.85rem' }}>{p.fullName}</p><p style={{ fontSize: '0.7rem', color: 'var(--foreground-secondary)' }}>{p.vehicleType}</p></div>
                                         </div></td>
@@ -196,8 +196,8 @@ export default function DeliveryPerformancePage() {
                     <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} onClick={e => e.stopPropagation()} className="glass-card" style={{ padding: 24, maxWidth: 600, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
                         {/* Header */}
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
-                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(244,81,30,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
-                                {selectedPartner.profilePhotoUrl ? <img src={selectedPartner.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Bike size={24} color="#F4511E" />}
+                            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(24,116,39,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                                {selectedPartner.profilePhotoUrl ? <img src={selectedPartner.profilePhotoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Bike size={24} color="#187427" />}
                             </div>
                             <div style={{ flex: 1 }}>
                                 <h2 style={{ fontSize: '1.2rem', fontWeight: 700, margin: 0 }}>{selectedPartner.fullName}</h2>
@@ -217,7 +217,7 @@ export default function DeliveryPerformancePage() {
                         </div>
 
                         {/* Key Metrics */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 16 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 16 }}>
                             {[
                                 { label: 'Total Deliveries', val: selectedPartner.totalDeliveries, c: 'var(--foreground)' },
                                 { label: 'Success Rate', val: `${selectedPartner.successRate}%`, c: '#10B981' },
@@ -232,7 +232,7 @@ export default function DeliveryPerformancePage() {
                         </div>
 
                         {/* Delivery Breakdown */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 16 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, marginBottom: 16 }}>
                             {[
                                 { label: 'Completed', val: selectedPartner.completedDeliveries, bg: 'rgba(16,185,129,0.08)', bc: 'rgba(16,185,129,0.2)', c: '#10B981' },
                                 { label: 'Pending', val: selectedPartner.pendingDeliveries, bg: 'rgba(59,130,246,0.08)', bc: 'rgba(59,130,246,0.2)', c: '#3B82F6' },
@@ -247,7 +247,7 @@ export default function DeliveryPerformancePage() {
                         </div>
 
                         {/* COD */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
                             {[
                                 { label: 'COD Collected', val: formatCurrency(selectedPartner.codCollected), c: '#10B981' },
                                 { label: 'COD Settled', val: formatCurrency(selectedPartner.codSettled), c: '#3B82F6' },

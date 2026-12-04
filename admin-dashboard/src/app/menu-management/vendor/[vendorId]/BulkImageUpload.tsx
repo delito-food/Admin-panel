@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, UploadCloud, ImageIcon, Loader2, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react';
 import type { AdminMenuItem } from '@/types';
+import { uploadImageToR2 } from '@/lib/upload-client';
 
 interface BulkImageUploadProps {
     vendorId: string;
@@ -90,27 +91,8 @@ export default function BulkImageUpload({ vendorId, items, onClose }: BulkImageU
         });
     };
 
-    const uploadToCloudinary = async (file: File): Promise<string> => {
-        const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'dnmuwv56l';
-        const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || 'platoos_preset';
-        
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('upload_preset', uploadPreset);
-        formData.append('folder', `menu_images/${vendorId}`);
-
-        const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-            method: 'POST',
-            body: formData,
-        });
-
-        if (!response.ok) {
-            throw new Error('Upload failed');
-        }
-
-        const data = await response.json();
-        return data.secure_url;
-    };
+    // Uploaded straight to Cloudflare R2 (served from media.delitocdn.live).
+    const uploadImage = (file: File): Promise<string> => uploadImageToR2(file, 'menu_item', { vendorId });
 
     const handleUploadAndSave = async () => {
         const validRows = rows.filter(r => r.matchedItemId && r.status === 'pending');
@@ -127,7 +109,7 @@ export default function BulkImageUpload({ vendorId, items, onClose }: BulkImageU
                 // Update UI state to uploading
                 setRows(prev => prev.map(r => r.id === row.id ? { ...r, status: 'uploading' } : r));
                 
-                const imageUrl = await uploadToCloudinary(row.file);
+                const imageUrl = await uploadImage(row.file);
                 updates.push({ itemId: row.matchedItemId, imageUrl });
 
                 // Update UI state to success
@@ -222,7 +204,7 @@ export default function BulkImageUpload({ vendorId, items, onClose }: BulkImageU
                             <input type="file" ref={fileInputRef} className="hidden" accept="image/*" multiple onChange={(e) => e.target.files && handleFiles(e.target.files)} />
                         </div>
 
-                        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl overflow-hidden shadow-sm">
+                        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl overflow-hidden shadow-sm table-scroll">
                             <table className="w-full text-left border-collapse">
                                 <thead className="bg-[var(--surface-hover)] border-b border-[var(--border)] text-xs uppercase tracking-wider text-[var(--foreground-secondary)]">
                                     <tr>
