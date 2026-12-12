@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ThemeToggle } from './ThemeToggle';
 import { Notifications } from './Notifications';
+import { NewOrderAlert } from './NewOrderAlert';
 import { Bell, Menu, LogOut, ChevronDown, ChevronRight, Settings, MonitorSmartphone, Moon } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -111,6 +112,9 @@ export function Header({ sidebarCollapsed, onMenuClick }: HeaderProps) {
 
             {/* Right: actions */}
             <div className="topbar-actions">
+                {/* Rings on every new order until an admin acknowledges it */}
+                <NewOrderAlert />
+
                 <div className="relative">
                     <button
                         type="button"
