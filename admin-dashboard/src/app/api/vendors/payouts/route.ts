@@ -359,7 +359,7 @@ async function handleGET(request: NextRequest) {
                 phoneNumber: (data.phoneNumber || '') as string,
                 city: (data.city || '') as string,
                 isVerified: (data.isVerified || false) as boolean,
-                commissionRate: (data.commissionRate || 15) as number,
+                commissionRate: (data.commissionRate ?? 15) as number,
                 /** Where paidAmount and netPayable came from. */
                 balanceSource: source,
                 /** Empty when every record agrees. Each string names a gap to investigate. */

@@ -137,7 +137,7 @@ async function handleGET() {
                 completionRate: completionRate,
                 avgPreparationTime: avgPrepTime,
                 // Commission info
-                commissionRate: data.commissionRate || 15, // Default 15%
+                commissionRate: data.commissionRate ?? 15, // Default 15%
                 customCommission: data.customCommission || false,
             };
         });

@@ -445,6 +445,13 @@ export function computeCommission(
     const storedAmount = num(order.vendorPlatformCut);
     const storedGst = num(order.vendorGstOnPlatformCut);
 
+    // A shop on a 0% rate (launch offer, or an override) has a stored cut of exactly 0 next to a stored
+    // earning. That is a real zero, not a missing value: without this it was billed the default 15%.
+    const storedZero = order.vendorPlatformCut === 0 && num(order.vendorEarning) > 0;
+    if (storedZero) {
+        return { ratePercent: 0, base: COMMISSION_BASE, baseAmount, amount: 0, gst: 0, total: 0, fromStoredValues: true };
+    }
+
     if (storedAmount > 0) {
         const gst = storedGst > 0 ? r2(storedGst) : r2(storedAmount * PRICING.GST_ON_COMMISSION / 100);
         return {

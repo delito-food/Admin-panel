@@ -335,7 +335,7 @@ async function handleGET(request: NextRequest, _ctx: unknown, auth: AdminResult)
         const platformDefault = settingsDoc.exists
             ? num(settingsDoc.data()?.defaultRate) || PRICING.DEFAULT_COMMISSION_RATE
             : PRICING.DEFAULT_COMMISSION_RATE;
-        const commissionRate = num(vendorData.commissionRate) || platformDefault;
+        const commissionRate = typeof vendorData.commissionRate === 'number' ? vendorData.commissionRate : platformDefault /* 0% is a real rate */;
 
         const shouldIssue = format === 'pdf' || searchParams.get('issue') === 'true';
         const issued = await findIssuedInvoice(vendorId, month);
@@ -516,7 +516,7 @@ async function handlePOST(request: NextRequest) {
 
         const summaries = vendorDocs.map((v) => {
             const orders = byVendor[v.id] || [];
-            const commissionRate = num(v.commissionRate) || platformDefault;
+            const commissionRate = typeof v.commissionRate === 'number' ? v.commissionRate : platformDefault;
             const { monthlyTotals } = aggregateMonth(orders, year, monthNum, commissionRate);
             const issued = issuedByVendor[v.id];
 
